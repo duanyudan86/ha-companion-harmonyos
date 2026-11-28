@@ -46,7 +46,11 @@ export class UrlService {
       return '';
     }
 
-    const query = url.slice(q + 1);
+    let query = url.slice(q + 1);
+    const hashIdx = query.indexOf('#');
+    if (hashIdx >= 0) {
+      query = query.slice(0, hashIdx);
+    }
     const pairs = query.split('&');
     let i = 0;
     while (i < pairs.length) {

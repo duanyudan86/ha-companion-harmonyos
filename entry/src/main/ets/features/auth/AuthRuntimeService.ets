@@ -13,6 +13,7 @@ export interface AuthRefreshRuntimeResult {
 
 export interface HaConfigRuntimeResult {
   summary: string;
+  version: string;
   refreshed: boolean;
   accessToken: string;
   refreshToken: string;
@@ -126,6 +127,7 @@ export class AuthRuntimeService {
     if (result.responseCode >= 200 && result.responseCode < 300) {
       return {
         summary: HaApiService.formatConfigSummary(result.config),
+        version: result.config.version,
         refreshed,
         accessToken,
         refreshToken,
@@ -134,6 +136,7 @@ export class AuthRuntimeService {
     }
     return {
       summary: result.failureSummary,
+      version: '',
       refreshed,
       accessToken,
       refreshToken,

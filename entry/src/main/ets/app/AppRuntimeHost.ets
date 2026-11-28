@@ -44,7 +44,7 @@ import { ServerInstanceStore, ServerRuntimeState } from '../services/ServerInsta
 import { ServerAuthRepository, ServerAuthSession } from '../services/ServerAuthRepository';
 import { AppSettingsStore } from '../services/AppSettingsStore';
 import { AppReviewPromptService } from '../services/AppReviewPromptService';
-import { ExternalBusService } from '../services/ExternalBusService';
+import { ExternalBusCommandPayload, ExternalBusService } from '../services/ExternalBusService';
 import { HaConnectionPolicyService } from '../services/HaConnectionPolicyService';
 import { SystemEventService } from '../services/SystemEventService';
 import { HarmonySensorService } from '../services/HarmonySensorService';
@@ -83,6 +83,8 @@ import { AppSessionRuntimeService } from './AppSessionRuntimeService';
 import { HaColors } from '../shared/constants/HaStyle';
 import { AppWindowRuntimeService } from './AppWindowRuntimeService';
 import { ServerOption } from '../features/settings/SettingsSectionRuntimeService';
+import { ImprovErrorCode, ImprovPhase, ImprovRuntimeSnapshot } from '../features/improv/ImprovModels';
+import { ImprovRuntimeCallbacks, ImprovRuntimeService } from '../features/improv/ImprovRuntimeService';
 
 AppStorageDefaults.register();
 
@@ -189,6 +191,7 @@ export struct AppRuntimeHost {
   @State discovering: boolean = false;
   @State message: string = Localization.t('app_ready');
   @State configSummary: string = Localization.t('common_not_set');
+  @State haVersion: string = '';
   @State serverOptions: ServerOption[] = [];
   @State selectedServerSettingsId: string = '';
   @State selectedServerSettingsName: string = '';
@@ -275,6 +278,12 @@ export struct AppRuntimeHost {
   @State assistStartListeningSignal: number = 0;
   @State assistStartListeningRequested: boolean = false;
   @State nfcOverlayVisible: boolean = false;
+  @State improvOverlayVisible: boolean = false;
+  @State improvPhase: ImprovPhase = 'idle';
+  @State improvDeviceName: string = '';
+  @State improvSsid: string = '';
+  @State improvWifiIs5Ghz: boolean = false;
+  @State improvError: ImprovErrorCode = '';
   private pendingEntityDetailEntityId: string = '';
   private pendingEntityDetailRequestTick: number = 0;
   private pendingEntityDetailBaseUrl: string = '';
@@ -295,6 +304,10 @@ export struct AppRuntimeHost {
   private assistOverlayLifecycle: AssistOverlayLifecycleService = new AssistOverlayLifecycleService((): void => {
     this.closeAssistConversation();
   });
+  private improvRuntimeService: ImprovRuntimeService = new ImprovRuntimeService();
+  private improvCommandId: number = 0;
+  private pendingImprovCommandIds: Set<number> = new Set<number>();
+  private pendingImprovNavigatePaths: Map<number, string> = new Map<number, string>();
   private nextAssistAudioCaptureReady: Promise<void> | undefined = undefined;
   private assistAudioCaptureReady: Promise<void> = Promise.resolve();
   private mobileAppRegistrationInFlight: boolean = false;
@@ -656,6 +669,9 @@ export struct AppRuntimeHost {
   }
 
   aboutToDisappear(): void {
+    if (this.improvRuntimeService.isActive()) {
+      this.closeImprovOverlay();
+    }
     AppLifecycleRuntimeService.aboutToDisappear(AppRuntimeCallbackFactory.lifecycle(this));
   }
 
@@ -941,6 +957,114 @@ export struct AppRuntimeHost {
   closeNfcOverlay(): void {
     this.nfcOverlayVisible = false;
   }
+
+  canSetupImprov(): boolean {
+    return ExternalBusService.canSetupImprov();
+  }
+
+  closeImprovOverlay(): void {
+    this.pendingImprovNavigatePaths.clear();
+    this.improvRuntimeService.cancelAndReset(this.improvCallbacks());
+  }
+
+  submitImprovCredentials(ssid: string, password: string): void {
+    this.improvRuntimeService.submitCredentials(ssid, password, this.improvCallbacks());
+  }
+
+  retryImprov(): void {
+    this.improvRuntimeService.retry(this.improvCallbacks());
+  }
+
+  continueImprov(): void {
+    this.improvRuntimeService.continueAfterSuccess(this.improvCallbacks());
+  }
+
+  private refreshImprovOverlay(): void {
+    const snapshot: ImprovRuntimeSnapshot = this.improvRuntimeService.snapshot();
+    this.improvOverlayVisible = snapshot.visible;
+    this.improvPhase = snapshot.phase;
+    this.improvDeviceName = snapshot.deviceName;
+    this.improvSsid = snapshot.ssid;
+    this.improvWifiIs5Ghz = snapshot.wifiIs5Ghz;
+    this.improvError = snapshot.error;
+    this.overlaySnapshotCache = undefined;
+    this.overlaySnapshotCacheKey = '';
+  }
+
+  private improvCallbacks(): ImprovRuntimeCallbacks {
+    return {
+      context: (): common.Context => this.context(),
+      isTrustedOrigin: (): boolean => this.isTrustedImprovOrigin(),
+      refresh: (): void => this.refreshImprovOverlay(),
+      setMessage: (message: string): void => { this.message = message; },
+      sendCommand: (command: string, payload?: ExternalBusCommandPayload): void => {
+        this.sendImprovCommand(command, payload);
+      },
+      navigateToConfigFlow: (domain: string): void => this.navigateImprovToConfigFlow(domain)
+    };
+  }
+
+  private isTrustedImprovOrigin(): boolean {
+    if (!this.isWebControllerMounted()) {
+      return false;
+    }
+    const currentUrl = this.currentDashboardUrl();
+    const activeUrl = this.dashboardUrl.trim().length > 0 ? this.dashboardUrl : this.haBaseUrl;
+    if (!UrlService.isHttpLikeUrl(currentUrl) || !UrlService.isHttpLikeUrl(activeUrl)) {
+      return false;
+    }
+    return UrlService.normalizeBaseUrl(currentUrl).toLowerCase() === UrlService.normalizeBaseUrl(activeUrl).toLowerCase();
+  }
+
+  private sendImprovCommand(command: string, payload?: ExternalBusCommandPayload): void {
+    this.improvCommandId += 1;
+    const commandId = this.improvCommandId;
+    this.pendingImprovCommandIds.add(commandId);
+    if (this.pendingImprovCommandIds.size > 100) {
+      const oldest = this.pendingImprovCommandIds.values().next();
+      if (!oldest.done) {
+        this.pendingImprovCommandIds.delete(oldest.value);
+        this.pendingImprovNavigatePaths.delete(oldest.value);
+      }
+    }
+    if (command === 'navigate' && payload && payload.path && payload.path.length > 0) {
+      this.pendingImprovNavigatePaths.set(commandId, payload.path);
+    }
+    this.tryRunWebScript(ExternalBusService.buildCommandScript(commandId, command, payload));
+  }
+
+  private navigateImprovToConfigFlow(domain: string): void {
+    const safeDomain = domain.trim();
+    if (!/^[a-z0-9_]+$/.test(safeDomain)) {
+      return;
+    }
+    const path = `/_my_redirect/config_flow_start?domain=${encodeURIComponent(safeDomain)}`;
+    if (this.isHomeAssistantAtLeast(2025, 6)) {
+      this.sendImprovCommand('navigate', { path });
+      return;
+    }
+    this.loadImprovConfigFlowUrl(path);
+  }
+
+  private loadImprovConfigFlowUrl(path: string): void {
+    const baseUrl = UrlService.normalizeBaseUrl(this.dashboardUrl || this.haBaseUrl);
+    if (baseUrl.length > 0) {
+      this.tryLoadWebUrl(`${baseUrl}${path}`);
+    }
+  }
+
+  private isHomeAssistantAtLeast(major: number, minor: number): boolean {
+    const parts = this.haVersion.trim().split('.');
+    if (parts.length < 2) {
+      return false;
+    }
+    const parsedMajor = Number(parts[0]);
+    const parsedMinor = Number(parts[1]);
+    if (!Number.isFinite(parsedMajor) || !Number.isFinite(parsedMinor)) {
+      return false;
+    }
+    return parsedMajor > major || (parsedMajor === major && parsedMinor >= minor);
+  }
   openCompanionSettings(): void {
     this.settingsDetailTitle = '';
     this.settingsDetailSummary = '';
@@ -1045,6 +1169,7 @@ export struct AppRuntimeHost {
       const url = ExternalBusService.stringPayload(payload, 'url', '');
       this.dashboardCurrentIsDashboardView = ExternalBusService.booleanPayload(payload, 'isDashboardView', false);
       this.rememberDashboardUrl(url);
+      this.improvRuntimeService.handleDashboardUrlChanged(url);
       if (this.pendingEntityDetailDashboardNavigation) {
         if (!this.isPendingEntityDetailDashboardUrl(url)) {
           return;
@@ -1067,6 +1192,22 @@ export struct AppRuntimeHost {
     }
     if (type === 'connection-status') {
       this.handleDashboardConnectionStatus(ExternalBusService.stringPayload(payload, 'event', '') === 'connected');
+      return;
+    }
+    if (type === 'result') {
+      const resultId = ExternalBusService.id(payload);
+      if (this.pendingImprovCommandIds.has(resultId)) {
+        this.pendingImprovCommandIds.delete(resultId);
+        const fallbackPath = this.pendingImprovNavigatePaths.get(resultId);
+        this.pendingImprovNavigatePaths.delete(resultId);
+        const succeeded = ExternalBusService.booleanField(payload, 'success', true);
+        if (!succeeded && fallbackPath && fallbackPath.length > 0) {
+          this.loadImprovConfigFlowUrl(fallbackPath);
+        }
+        return;
+      }
+    }
+    if (this.improvRuntimeService.handleExternalBus(payload, this.improvCallbacks())) {
       return;
     }
     ExternalAuthRuntimeService.handleExternalBus(payload, this, AppRuntimeCallbackFactory.externalAuth(this));
@@ -1160,6 +1301,8 @@ export struct AppRuntimeHost {
     if (!StorageService.hasLogin(snapshot)) {
       return;
     }
+    this.haVersion = '';
+    this.fetchHaConfig().catch((): void => {});
     const dashboardHomeUrl = UrlService.buildDashboardUrl(UrlService.normalizeBaseUrl(snapshot.baseUrl));
     this.dashboardUrl = dashboardHomeUrl;
     this.dashboardLoadedUrl = '';
@@ -1175,6 +1318,10 @@ export struct AppRuntimeHost {
     }
     if (this.nfcOverlayVisible) {
       this.closeNfcOverlay();
+      return true;
+    }
+    if (this.improvRuntimeService.isOverlayVisible()) {
+      this.closeImprovOverlay();
       return true;
     }
     if (this.shouldCloseCardEntityDetailBeforeDashboardBack()) {
@@ -1257,6 +1404,9 @@ export struct AppRuntimeHost {
 
   private onStepChanged(): void {
     this.applyWindowPreferences();
+    if (this.step !== AppRoute.DASHBOARD && this.improvRuntimeService.isActive()) {
+      this.closeImprovOverlay();
+    }
     if (this.step === AppRoute.DASHBOARD) {
       this.syncPublicSensors('dashboard_opened');
     } else if (this.step === AppRoute.SENSOR_SETTINGS) {
@@ -1462,6 +1612,9 @@ export struct AppRuntimeHost {
   }
 
   private onAppBackgroundTick(): void {
+    if (this.improvRuntimeService.isActive()) {
+      this.closeImprovOverlay();
+    }
     AppLifecycleRuntimeService.onBackground(this, AppRuntimeCallbackFactory.lifecycle(this));
     this.cancelDashboardConnectionWait();
     this.cancelAppReviewPrompt();
@@ -1623,6 +1776,7 @@ export struct AppRuntimeHost {
     AppSessionRuntimeService.applyServerInfoToState(this, info);
     this.syncCardServerConnection();
     this.configSummary = Localization.t('common_not_set');
+    this.haVersion = '';
     this.applyThemePreferences();
     this.applyWindowPreferences();
     this.runPendingDashboardTasks();
@@ -1791,6 +1945,7 @@ export struct AppRuntimeHost {
     AppSessionRuntimeService.applyServerInfoToState(this, record.info);
     this.syncCardServerConnection();
     this.configSummary = Localization.t('common_not_set');
+    this.haVersion = '';
     this.applyThemePreferences();
     this.applyWindowPreferences();
     this.resetSensorRuntime();
@@ -2290,6 +2445,11 @@ export struct AppRuntimeHost {
   }
 
   switchServer(serverId: string): void {
+    this.pendingImprovCommandIds.clear();
+    this.pendingImprovNavigatePaths.clear();
+    if (this.improvRuntimeService.isActive()) {
+      this.closeImprovOverlay();
+    }
     const context = this.context();
     AppSettingsStore.saveCurrentAppStorage(context)
       .then((): Promise<StoredServerInfo> => ServerManager.activateServer(context, serverId))
@@ -2303,6 +2463,7 @@ export struct AppRuntimeHost {
         }
         this.applyStoredServerInfo(info);
         this.configSummary = Localization.t('common_not_set');
+        this.haVersion = '';
         const nextDashboardUrl = UrlService.buildDashboardUrl(info.baseUrl);
         this.dashboardUrl = nextDashboardUrl;
         this.dashboardLoadedUrl = '';
@@ -2534,6 +2695,12 @@ export struct AppRuntimeHost {
       this.nfcCompleted ? '1' : '0',
       this.nfcError,
       this.nfcTick.toString(),
+      this.improvOverlayVisible ? '1' : '0',
+      this.improvPhase,
+      this.improvDeviceName,
+      this.improvSsid,
+      this.improvWifiIs5Ghz ? '1' : '0',
+      this.improvError,
       profile.widthVp.toString(),
       profile.heightVp.toString(),
       profile.formFactor.toString(),

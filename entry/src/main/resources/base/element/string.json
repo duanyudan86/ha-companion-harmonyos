@@ -42,7 +42,7 @@
     },
     {
       "name": "bluetooth_permission_reason",
-      "value": "用于读取设备蓝牙状态，并同步到 Home Assistant。"
+      "value": "用于读取蓝牙状态、查找附近蓝牙设备，并通过蓝牙为智能设备配置 Wi-Fi。"
     },
     {
       "name": "background_refresh_permission_reason",

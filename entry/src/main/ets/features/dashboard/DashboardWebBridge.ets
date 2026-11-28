@@ -1,6 +1,6 @@
 // Dashboard-specific WebView bridge for Home Assistant frontend messages.
 // Keep frontend response payloads aligned with Home Assistant companion app expectations.
-import { AppVersionService } from '../../services/AppVersionService';
+import { ExternalBusService } from '../../services/ExternalBusService';
 
 export class DashboardWebBridge {
   static parsePayload(payload: Object | string): Record<string, Object | string | number | boolean> {
@@ -85,9 +85,7 @@ export class DashboardWebBridge {
   }
 
   static buildConfigResponseScript(messageId: number): string {
-    const id = messageId >= 0 ? messageId : 0;
-    const json = `{"type":"result","id":${id},"success":true,"result":{"hasSettingsScreen":true,"canWriteTag":false,"hasExoPlayer":true,"canCommissionMatter":false,"canImportThreadCredentials":false,"hasAssist":true,"hasBarCodeScanner":0,"canSetupImprov":false,"downloadFileSupported":false,"appVersion":${AppVersionService.versionNameJson()},"hasEntityAddTo":false,"hasAssistSettings":true},"error":null}`;
-    return `(function(){if(typeof externalBus==='function'){externalBus(${json});}else if(typeof window.externalBus==='function'){window.externalBus(${json});}})();`;
+    return ExternalBusService.buildConfigResponseScript(messageId);
   }
 
   private static jsQuoted(value: string): string {

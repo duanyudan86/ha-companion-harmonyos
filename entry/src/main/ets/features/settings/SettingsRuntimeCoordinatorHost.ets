@@ -131,6 +131,12 @@ const DEFAULT_OVERLAY_SNAPSHOT: AppRuntimeOverlaySnapshot = {
   nfcCompleted: false,
   nfcError: '',
   nfcTick: 0,
+  improvOverlayVisible: false,
+  improvPhase: 'idle',
+  improvDeviceName: '',
+  improvSsid: '',
+  improvWifiIs5Ghz: false,
+  improvError: '',
   profile: new DefaultDeviceProfileInfo(),
   sensorGroups: [],
   directSensorIds: [],
@@ -144,6 +150,10 @@ const DEFAULT_OVERLAY_ACTIONS: AppRuntimeOverlayActions = {
   onSwipeBack: () => {},
   onCloseAssist: () => {},
   onCloseNfc: () => {},
+  onCloseImprov: () => {},
+  onSubmitImprov: (_ssid: string, _password: string): void => {},
+  onRetryImprov: () => {},
+  onContinueImprov: () => {},
   onAssistAudioCaptureStart: (): Promise<void> => Promise.resolve(),
   onAssistSpeechComplete: () => {},
   onAssistActivity: () => {},
@@ -334,6 +344,12 @@ export struct SettingsRuntimeCoordinatorHost {
       left.refreshToken === right.refreshToken &&
       left.assistStartListeningSignal === right.assistStartListeningSignal &&
       left.assistStartListeningRequested === right.assistStartListeningRequested &&
+      left.improvOverlayVisible === right.improvOverlayVisible &&
+      left.improvPhase === right.improvPhase &&
+      left.improvDeviceName === right.improvDeviceName &&
+      left.improvSsid === right.improvSsid &&
+      left.improvWifiIs5Ghz === right.improvWifiIs5Ghz &&
+      left.improvError === right.improvError &&
       left.sensorGroups === right.sensorGroups &&
       this.sameStringArray(left.directSensorIds, right.directSensorIds) &&
       left.sensorUpdateFrequency === right.sensorUpdateFrequency &&

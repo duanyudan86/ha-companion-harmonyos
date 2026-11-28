@@ -2,6 +2,18 @@
 // This service is used outside the dashboard feature, so keep bridge protocol logic stable here.
 import { AppVersionService } from './AppVersionService';
 
+export interface ExternalBusCommandPayload {
+  name?: string;
+  path?: string;
+}
+
+interface ExternalBusCommandMessage {
+  id: number;
+  type: string;
+  command: string;
+  payload?: ExternalBusCommandPayload;
+}
+
 export class ExternalBusService {
   static parsePayload(payload: Object | string): Record<string, Object | string | number | boolean> {
     if (typeof payload === 'string') {
@@ -66,6 +78,18 @@ export class ExternalBusService {
     return defaultValue;
   }
 
+  static booleanField(payload: Object | string, key: string, defaultValue: boolean): boolean {
+    const parsed = ExternalBusService.parsePayload(payload);
+    const raw = parsed[key];
+    if (typeof raw === 'boolean') {
+      return raw;
+    }
+    if (typeof raw === 'string') {
+      return raw === 'true' || raw === '1';
+    }
+    return defaultValue;
+  }
+
   static stringPayload(payload: Object | string, key: string, defaultValue: string): string {
     const parsed = ExternalBusService.payload(payload);
     const raw = parsed[key];
@@ -95,10 +119,39 @@ export class ExternalBusService {
       : `(function(){var fn=window['${safeCallback}'];if(typeof fn==='function'){fn(false);}})();`;
   }
 
-  static buildConfigResponseScript(messageId: number): string {
+  static buildConfigResponseScript(messageId: number, canSetupImprov: boolean = ExternalBusService.canSetupImprov()): string {
     const id = messageId >= 0 ? messageId : 0;
-    const json = `{"type":"result","id":${id},"success":true,"result":{"hasSettingsScreen":true,"canWriteTag":false,"hasExoPlayer":true,"canCommissionMatter":false,"canImportThreadCredentials":false,"hasAssist":true,"hasBarCodeScanner":0,"canSetupImprov":false,"downloadFileSupported":false,"appVersion":${AppVersionService.versionNameJson()},"hasEntityAddTo":false,"hasAssistSettings":true},"error":null}`;
+    const json = `{"type":"result","id":${id},"success":true,"result":{"hasSettingsScreen":true,"canWriteTag":false,"hasExoPlayer":true,"canCommissionMatter":false,"canImportThreadCredentials":false,"hasAssist":true,"hasBarCodeScanner":0,"canSetupImprov":${canSetupImprov ? 'true' : 'false'},"downloadFileSupported":false,"appVersion":${AppVersionService.versionNameJson()},"hasEntityAddTo":false,"hasAssistSettings":true},"error":null}`;
     return `(function(){if(typeof externalBus==='function'){externalBus(${json});}else if(typeof window.externalBus==='function'){window.externalBus(${json});}})();`;
+  }
+
+  static buildCommandScript(id: number, command: string, payload?: ExternalBusCommandPayload): string {
+    const message: ExternalBusCommandMessage = ExternalBusService.commandMessage(id, command);
+    if (payload) {
+      message.payload = payload;
+    }
+    const json = JSON.stringify(message)
+      .replace(/</g, '\\u003c')
+      .replace(/>/g, '\\u003e')
+      .replace(/\u2028/g, '\\u2028')
+      .replace(/\u2029/g, '\\u2029');
+    return `(function(){if(typeof externalBus==='function'){externalBus(${json});}else if(typeof window.externalBus==='function'){window.externalBus(${json});}})();`;
+  }
+
+  private static commandMessage(id: number, command: string): ExternalBusCommandMessage {
+    return {
+      id: id > 0 ? id : 1,
+      type: 'command',
+      command
+    };
+  }
+
+  static canSetupImprov(): boolean {
+    try {
+      return canIUse('SystemCapability.Communication.Bluetooth.Core');
+    } catch (_) {
+      return false;
+    }
   }
 
   private static jsQuoted(value: string): string {

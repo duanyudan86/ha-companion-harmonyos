@@ -1,6 +1,7 @@
 import { DeviceProfileInfo } from '../shared/device/DeviceProfile';
 import { Localization } from '../shared/i18n/Localization';
 import { normalizeSensorUpdateFrequency, SensorGroup } from '../features/sensors/SensorModels';
+import { ImprovErrorCode, ImprovPhase } from '../features/improv/ImprovModels';
 import { AppRuntimeOverlayActions, AppRuntimeOverlaySnapshot } from './AppRuntimeOverlayModels';
 
 export interface AppRuntimeOverlayState {
@@ -15,6 +16,12 @@ export interface AppRuntimeOverlayState {
   nfcCompleted: boolean;
   nfcError: string;
   nfcTick: number;
+  improvOverlayVisible: boolean;
+  improvPhase: ImprovPhase;
+  improvDeviceName: string;
+  improvSsid: string;
+  improvWifiIs5Ghz: boolean;
+  improvError: ImprovErrorCode;
   sensorUpdateFrequency: string;
 }
 
@@ -28,6 +35,10 @@ export interface AppRuntimeOverlayTarget extends AppRuntimeOverlayState {
   handleBackNavigation(): boolean;
   closeAssistConversation(): void;
   closeNfcOverlay(): void;
+  closeImprovOverlay(): void;
+  submitImprovCredentials(ssid: string, password: string): void;
+  retryImprov(): void;
+  continueImprov(): void;
   stopAssistWakeWordRuntime(): Promise<void>;
   prepareAssistAudioCapture(): Promise<void>;
   markAssistOverlayActivity(): void;
@@ -52,6 +63,12 @@ export class AppRuntimeOverlayService {
       nfcCompleted: target.nfcCompleted,
       nfcError: target.nfcError,
       nfcTick: target.nfcTick,
+      improvOverlayVisible: target.improvOverlayVisible,
+      improvPhase: target.improvPhase,
+      improvDeviceName: target.improvDeviceName,
+      improvSsid: target.improvSsid,
+      improvWifiIs5Ghz: target.improvWifiIs5Ghz,
+      improvError: target.improvError,
       profile: profile,
       sensorGroups: target.overlaySensorGroups(),
       directSensorIds: target.overlayDirectSensorIds(),
@@ -76,6 +93,18 @@ export class AppRuntimeOverlayService {
       },
       onCloseNfc: (): void => {
         target.closeNfcOverlay();
+      },
+      onCloseImprov: (): void => {
+        target.closeImprovOverlay();
+      },
+      onSubmitImprov: (ssid: string, password: string): void => {
+        target.submitImprovCredentials(ssid, password);
+      },
+      onRetryImprov: (): void => {
+        target.retryImprov();
+      },
+      onContinueImprov: (): void => {
+        target.continueImprov();
       },
       onAssistAudioCaptureStart: (): Promise<void> => {
         return target.prepareAssistAudioCapture();

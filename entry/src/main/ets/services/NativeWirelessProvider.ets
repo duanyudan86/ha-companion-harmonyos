@@ -4,31 +4,29 @@ import { HomeNetworkService, WirelessSnapshot } from './HomeNetworkService';
 export class NativeWirelessProvider {
   private static callbacks: Array<() => void> = [];
   private static subscribed: boolean = false;
-  private static readonly onWifiChanged = (value: number): void => {
-    value;
-    const listeners = NativeWirelessProvider.callbacks.slice();
-    for (let i = 0; i < listeners.length; i++) {
-      listeners[i]();
-    }
+  private static readonly onWifiChanged = (_value: number): void => {
+    NativeWirelessProvider.notifyListeners();
   };
+
+  static currentSnapshotSync(): WirelessSnapshot {
+    try {
+      if (!wifiManager.isConnected()) {
+        return HomeNetworkService.emptyWirelessSnapshot();
+      }
+      const info = wifiManager.getLinkedInfoSync();
+      return NativeWirelessProvider.snapshotFromLinkedInfo(info);
+    } catch (_) {
+      return HomeNetworkService.emptyWirelessSnapshot();
+    }
+  }
 
   static async currentSnapshot(): Promise<WirelessSnapshot> {
     try {
-      const connected = wifiManager.isConnected();
-      if (!connected) {
+      if (!wifiManager.isConnected()) {
         return HomeNetworkService.emptyWirelessSnapshot();
       }
       const info = await wifiManager.getLinkedInfo();
-      return {
-        connected: connected,
-        ssid: info.ssid ?? '',
-        isHidden: info.isHidden ?? false,
-        rssi: info.rssi ?? 0,
-        signalLevel: NativeWirelessProvider.signalLevel(info.rssi ?? 0, info.band ?? 0),
-        frequency: info.frequency ?? 0,
-        linkSpeed: info.linkSpeed ?? 0,
-        ipAddress: NativeWirelessProvider.ipAddressText(info.ipAddress ?? 0)
-      };
+      return NativeWirelessProvider.snapshotFromLinkedInfo(info);
     } catch (_) {
       return HomeNetworkService.emptyWirelessSnapshot();
     }
@@ -39,10 +37,10 @@ export class NativeWirelessProvider {
     if (NativeWirelessProvider.subscribed) {
       return;
     }
-    NativeWirelessProvider.subscribed = true;
     try {
       wifiManager.on('wifiConnectionChange', NativeWirelessProvider.onWifiChanged);
       wifiManager.on('wifiRssiChange', NativeWirelessProvider.onWifiChanged);
+      NativeWirelessProvider.subscribed = true;
     } catch (_) {
     }
   }
@@ -64,6 +62,34 @@ export class NativeWirelessProvider {
       wifiManager.off('wifiRssiChange', NativeWirelessProvider.onWifiChanged);
     } catch (_) {
     }
+  }
+
+  private static notifyListeners(): void {
+    const listeners = NativeWirelessProvider.callbacks.slice();
+    for (let i = 0; i < listeners.length; i++) {
+      listeners[i]();
+    }
+  }
+
+  private static sanitizeSsid(raw: string): string {
+    const normalized = HomeNetworkService.normalizeSsid(raw);
+    if (normalized.length === 0 || normalized.toLowerCase() === '<unknown ssid>') {
+      return '';
+    }
+    return normalized;
+  }
+
+  private static snapshotFromLinkedInfo(info: wifiManager.WifiLinkedInfo): WirelessSnapshot {
+    return {
+      connected: true,
+      ssid: NativeWirelessProvider.sanitizeSsid(info.ssid ?? ''),
+      isHidden: info.isHidden ?? false,
+      rssi: info.rssi ?? 0,
+      signalLevel: NativeWirelessProvider.signalLevel(info.rssi ?? 0, info.band ?? 0),
+      frequency: info.frequency ?? 0,
+      linkSpeed: info.linkSpeed ?? 0,
+      ipAddress: NativeWirelessProvider.ipAddressText(info.ipAddress ?? 0)
+    };
   }
 
   private static signalLevel(rssi: number, band: number): number {
