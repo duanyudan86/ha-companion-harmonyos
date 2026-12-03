@@ -22,7 +22,6 @@ export const EN_US: Map<string, string> = new Map<string, string>([
   ['improv_bluetooth_permission_denied', 'Bluetooth permission is required to find and configure devices.'],
   ['improv_bluetooth_off', 'Turn on Bluetooth and try again.'],
   ['improv_invalid_credentials', 'The Wi-Fi name or password length is invalid.'],
-  ['improv_wifi_5ghz_warning', 'This phone is on a 5 GHz Wi-Fi network. Most Improv devices only support 2.4 GHz Wi-Fi.'],
   ['improv_connection_failed', 'Unable to connect to the device. Make sure it is ready for setup.'],
   ['improv_authorization_required', 'Press the authorization button on the device to continue setup.'],
   ['improv_authorized', 'Setting up wireless network'],

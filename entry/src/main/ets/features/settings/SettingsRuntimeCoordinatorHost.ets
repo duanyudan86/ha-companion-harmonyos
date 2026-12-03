@@ -135,7 +135,6 @@ const DEFAULT_OVERLAY_SNAPSHOT: AppRuntimeOverlaySnapshot = {
   improvPhase: 'idle',
   improvDeviceName: '',
   improvSsid: '',
-  improvWifiIs5Ghz: false,
   improvError: '',
   profile: new DefaultDeviceProfileInfo(),
   sensorGroups: [],
@@ -348,7 +347,6 @@ export struct SettingsRuntimeCoordinatorHost {
       left.improvPhase === right.improvPhase &&
       left.improvDeviceName === right.improvDeviceName &&
       left.improvSsid === right.improvSsid &&
-      left.improvWifiIs5Ghz === right.improvWifiIs5Ghz &&
       left.improvError === right.improvError &&
       left.sensorGroups === right.sensorGroups &&
       this.sameStringArray(left.directSensorIds, right.directSensorIds) &&

@@ -49,6 +49,5 @@ export interface ImprovRuntimeSnapshot {
   phase: ImprovPhase;
   deviceName: string;
   ssid: string;
-  wifiIs5Ghz: boolean;
   error: ImprovErrorCode;
 }

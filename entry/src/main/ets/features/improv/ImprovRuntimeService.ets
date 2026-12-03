@@ -37,7 +37,6 @@ export class ImprovRuntimeService {
   private requestedDeviceName: string = '';
   private selectedDevice: ImprovDeviceInfo | undefined = undefined;
   private ssid: string = '';
-  private wifiIs5Ghz: boolean = false;
   private password: string = '';
   private hasPendingCredentials: boolean = false;
   private error: ImprovErrorCode = '';
@@ -61,7 +60,6 @@ export class ImprovRuntimeService {
       phase: this.phase,
       deviceName: this.deviceName,
       ssid: this.ssid,
-      wifiIs5Ghz: this.wifiIs5Ghz,
       error: this.error
     };
   }
@@ -228,7 +226,6 @@ export class ImprovRuntimeService {
     this.requestedDeviceName = '';
     this.selectedDevice = undefined;
     this.ssid = '';
-    this.wifiIs5Ghz = false;
     this.password = '';
     this.hasPendingCredentials = false;
     this.error = '';
@@ -351,7 +348,6 @@ export class ImprovRuntimeService {
     }
     this.selectedDevice = undefined;
     this.ssid = '';
-    this.wifiIs5Ghz = false;
     this.requestedDeviceName = name;
     this.deviceName = name;
     const mappedAddress = this.addressByReportedName.get(name);
@@ -383,7 +379,6 @@ export class ImprovRuntimeService {
     this.phase = 'configuring';
     this.error = '';
     this.ssid = '';
-    this.wifiIs5Ghz = false;
     hilog.info(DOMAIN, TAG, 'provisioning started');
     this.loadWirelessPrefill();
   }
@@ -435,7 +430,6 @@ export class ImprovRuntimeService {
   private applyWirelessSnapshot(snapshot: WirelessSnapshot, source: string): boolean {
     const normalized = HomeNetworkService.normalizeSsid(snapshot.ssid);
     const cleanSsid = normalized.toLowerCase() === '<unknown ssid>' ? '' : normalized;
-    this.wifiIs5Ghz = snapshot.connected && snapshot.frequency >= 5000;
     if (cleanSsid.length > 0 && this.ssid.length === 0) {
       this.ssid = cleanSsid;
       return true;

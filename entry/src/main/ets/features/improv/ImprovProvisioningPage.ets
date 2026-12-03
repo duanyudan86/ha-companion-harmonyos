@@ -32,7 +32,6 @@ export struct ImprovProvisioningPage {
   @Prop @Watch('onPhaseChanged') phase: ImprovPhase = 'idle';
   @Prop @Watch('onDeviceNameChanged') deviceName: string = '';
   @Prop @Watch('onSsidChanged') ssid: string = '';
-  @Prop wifiIs5Ghz: boolean = false;
   @Prop error: ImprovErrorCode = '';
   @State private ssidInput: string = '';
   @State private passwordInput: string = '';
@@ -250,15 +249,6 @@ export struct ImprovProvisioningPage {
   private renderForm(): void {
     this.renderProductImage();
 
-    if (this.wifiIs5Ghz) {
-      Text(Localization.t('improv_wifi_5ghz_warning'))
-        .fontSize(13)
-        .fontColor(HaTheme.warningText(this.appResolvedDark))
-        .textAlign(TextAlign.Start)
-        .width('100%')
-        .padding({ left: 4, right: 4 });
-    }
-
     this.renderSsidInput();
     this.renderPasswordInput();
 
@@ -342,25 +332,14 @@ export struct ImprovProvisioningPage {
       .width('100%')
       .margin({ bottom: 12 });
 
-    Row({ space: 12 }) {
-      PrimaryButton({
-        text: Localization.t('retry'),
-        action: (): void => {
-          if (!this.closing) {
-            this.onRetry();
-          }
-        },
-        maxWidth: 220
-      });
-      PrimaryButton({
-        text: Localization.t('action_cancel'),
-        filled: false,
-        action: (): void => this.closeWithAnimation(),
-        maxWidth: 140
-      });
-    }
-    .width('100%')
-    .justifyContent(FlexAlign.Center);
+    PrimaryButton({
+      text: Localization.t('retry'),
+      action: (): void => {
+        if (!this.closing) {
+          this.onRetry();
+        }
+      }
+    });
   }
 
   build() {

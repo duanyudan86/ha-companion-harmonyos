@@ -158,7 +158,6 @@ const EMPTY_OVERLAY_SNAPSHOT: AppRuntimeOverlaySnapshot = {
   improvPhase: 'idle',
   improvDeviceName: '',
   improvSsid: '',
-  improvWifiIs5Ghz: false,
   improvError: '',
   profile: new EmptyDeviceProfileInfo(),
   sensorGroups: [],

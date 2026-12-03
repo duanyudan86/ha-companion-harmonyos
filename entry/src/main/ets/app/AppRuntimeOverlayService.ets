@@ -20,7 +20,6 @@ export interface AppRuntimeOverlayState {
   improvPhase: ImprovPhase;
   improvDeviceName: string;
   improvSsid: string;
-  improvWifiIs5Ghz: boolean;
   improvError: ImprovErrorCode;
   sensorUpdateFrequency: string;
 }
@@ -67,7 +66,6 @@ export class AppRuntimeOverlayService {
       improvPhase: target.improvPhase,
       improvDeviceName: target.improvDeviceName,
       improvSsid: target.improvSsid,
-      improvWifiIs5Ghz: target.improvWifiIs5Ghz,
       improvError: target.improvError,
       profile: profile,
       sensorGroups: target.overlaySensorGroups(),

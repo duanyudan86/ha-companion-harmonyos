@@ -22,7 +22,6 @@ export const ZH_CN: Map<string, string> = new Map<string, string>([
   ['improv_bluetooth_permission_denied', '需要蓝牙权限才能查找并配置设备。'],
   ['improv_bluetooth_off', '请先打开蓝牙后重试。'],
   ['improv_invalid_credentials', 'Wi-Fi 名称或密码长度无效。'],
-  ['improv_wifi_5ghz_warning', '当前手机连接的是 5 GHz Wi-Fi，多数 Improv 设备仅支持 2.4 GHz 网络。'],
   ['improv_connection_failed', '无法连接到设备，请确认设备处于配网状态。'],
   ['improv_authorization_required', '请按下设备上的授权按钮以继续配网。'],
   ['improv_authorized', '正在设置无线网络'],

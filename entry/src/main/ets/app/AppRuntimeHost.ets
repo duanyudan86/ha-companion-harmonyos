@@ -282,7 +282,6 @@ export struct AppRuntimeHost {
   @State improvPhase: ImprovPhase = 'idle';
   @State improvDeviceName: string = '';
   @State improvSsid: string = '';
-  @State improvWifiIs5Ghz: boolean = false;
   @State improvError: ImprovErrorCode = '';
   private pendingEntityDetailEntityId: string = '';
   private pendingEntityDetailRequestTick: number = 0;
@@ -985,7 +984,6 @@ export struct AppRuntimeHost {
     this.improvPhase = snapshot.phase;
     this.improvDeviceName = snapshot.deviceName;
     this.improvSsid = snapshot.ssid;
-    this.improvWifiIs5Ghz = snapshot.wifiIs5Ghz;
     this.improvError = snapshot.error;
     this.overlaySnapshotCache = undefined;
     this.overlaySnapshotCacheKey = '';
@@ -2699,7 +2697,6 @@ export struct AppRuntimeHost {
       this.improvPhase,
       this.improvDeviceName,
       this.improvSsid,
-      this.improvWifiIs5Ghz ? '1' : '0',
       this.improvError,
       profile.widthVp.toString(),
       profile.heightVp.toString(),

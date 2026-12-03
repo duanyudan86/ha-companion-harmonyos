@@ -18,7 +18,6 @@ export interface AppRuntimeOverlaySnapshot {
   improvPhase: ImprovPhase;
   improvDeviceName: string;
   improvSsid: string;
-  improvWifiIs5Ghz: boolean;
   improvError: ImprovErrorCode;
   profile: DeviceProfileInfo;
   sensorGroups: SensorGroup[];
