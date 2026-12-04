@@ -6,6 +6,7 @@ export interface WindowPreferenceOptions {
   context: common.Context;
   screenOrientation: string;
   keepScreenOnEnabled: boolean;
+  dark: boolean;
 }
 
 export class WindowService {
@@ -42,13 +43,14 @@ export class WindowService {
         mainWindow.setPreferredOrientation(WindowService.preferredOrientation(options.screenOrientation))
           .catch((): void => {});
         mainWindow.setWindowKeepScreenOn(options.keepScreenOnEnabled).catch((): void => {});
+        const iconColor = options.dark ? '#F5F7F8' : '#172126';
         mainWindow.setWindowSystemBarProperties({
           statusBarColor: '#00000000',
           navigationBarColor: '#00000000',
-          statusBarContentColor: '#172126',
-          navigationBarContentColor: '#172126',
-          isStatusBarLightIcon: false,
-          isNavigationBarLightIcon: false
+          statusBarContentColor: iconColor,
+          navigationBarContentColor: iconColor,
+          isStatusBarLightIcon: options.dark,
+          isNavigationBarLightIcon: options.dark
         }).catch((): void => {});
       })
       .catch((): void => {});

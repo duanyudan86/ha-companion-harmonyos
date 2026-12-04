@@ -80,7 +80,8 @@ export class ExternalAuthRuntimeService {
       state.message = Localization.t('external_server_untrusted');
       return;
     }
-    if (type === 'connection-status' || type === 'haptic') {
+    if (type === 'connection-status' || type === 'frontend/loaded' ||
+      type === 'harmony_frontend_rendered' || type === 'haptic') {
       return;
     }
     if (type.length > 0) {

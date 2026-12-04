@@ -91,6 +91,9 @@ AppStorageDefaults.register();
 const DOMAIN = 0x0000;
 const TAG = 'HACompanion';
 const DASHBOARD_CONNECTION_WAIT_MS = 10000;
+const DASHBOARD_POST_CONNECT_RENDER_FALLBACK_MS = 2000;
+const DEFERRED_STARTUP_FALLBACK_MS = 2500;
+const DEFERRED_STARTUP_AFTER_DASHBOARD_MS = 400;
 const APP_REVIEW_PROMPT_DELAY_MS = 3000;
 
 function initialRuntimeRoute(): AppRoute {
@@ -100,6 +103,68 @@ function initialRuntimeRoute(): AppRoute {
     return AppRoute.DASHBOARD;
   }
   return AppRoute.WELCOME;
+}
+
+function initialStartupInsecureBlocked(): boolean {
+  return initialRuntimeRoute() === AppRoute.DASHBOARD &&
+    (AppStorage.get<boolean>('startupDashboardInsecureBlocked') ?? false);
+}
+
+function initialStartupMissingHomeSetup(): boolean {
+  return initialRuntimeRoute() === AppRoute.DASHBOARD &&
+    (AppStorage.get<boolean>('startupDashboardMissingHomeSetup') ?? false);
+}
+
+function initialStartupBlockedReason(): string {
+  return initialRuntimeRoute() === AppRoute.DASHBOARD
+    ? (AppStorage.get<string>('startupDashboardBlockedReason') ?? '')
+    : '';
+}
+
+function initialStartupDashboardUrl(): string {
+  if (initialRuntimeRoute() !== AppRoute.DASHBOARD || initialStartupInsecureBlocked()) {
+    return '';
+  }
+  return (AppStorage.get<string>('startupDashboardUrl') ?? '').trim();
+}
+
+function initialStartupAppLocked(): boolean {
+  return initialRuntimeRoute() === AppRoute.DASHBOARD &&
+    (AppStorage.get<boolean>('startupAppLocked') ?? false);
+}
+
+function initialStartupHomeWifiSsids(): string[] {
+  const raw = AppStorage.get<string>('startupHomeWifiSsidsJson') ?? '[]';
+  try {
+    const parsed: Object = JSON.parse(raw) as Object;
+    if (Array.isArray(parsed)) {
+      const result: string[] = [];
+      for (let i = 0; i < parsed.length; i++) {
+        if (typeof parsed[i] === 'string') {
+          result.push(parsed[i] as string);
+        }
+      }
+      return result;
+    }
+  } catch (_) {
+  }
+  return [];
+}
+
+function initialStartupPrioritizeInternal(): boolean {
+  return AppStorage.get<boolean>('startupPrioritizeInternal') ?? false;
+}
+
+function initialStartupHaVersion(): string {
+  return AppStorage.get<string>('haServerVersion') ?? '';
+}
+
+function initialStartupResolvedDark(): boolean {
+  return AppStorage.get<boolean>('appResolvedDark') ?? false;
+}
+
+function initialDashboardLoadingVisible(): boolean {
+  return initialRuntimeRoute() === AppRoute.DASHBOARD && !initialStartupInsecureBlocked();
 }
 
 @Component
@@ -191,7 +256,7 @@ export struct AppRuntimeHost {
   @State discovering: boolean = false;
   @State message: string = Localization.t('app_ready');
   @State configSummary: string = Localization.t('common_not_set');
-  @State haVersion: string = '';
+  @State haVersion: string = initialStartupHaVersion();
   @State serverOptions: ServerOption[] = [];
   @State selectedServerSettingsId: string = '';
   @State selectedServerSettingsName: string = '';
@@ -217,15 +282,16 @@ export struct AppRuntimeHost {
   @State serverEditTitle: string = '';
   @State serverEditValue: string = '';
   @State discoveredServers: HaServerItem[] = [];
-  @State homeWifiSsids: string[] = [];
+  @State homeWifiSsids: string[] = initialStartupHomeWifiSsids();
   @State homeSsidInput: string = '';
-  @State dashboardInsecureBlocked: boolean = false;
-  @State dashboardMissingHomeSetup: boolean = false;
-  @State dashboardBlockedReason: string = '';
+  @State dashboardInsecureBlocked: boolean = initialStartupInsecureBlocked();
+  @State dashboardMissingHomeSetup: boolean = initialStartupMissingHomeSetup();
+  @State dashboardBlockedReason: string = initialStartupBlockedReason();
   @State dashboardConnectionErrorVisible: boolean = false;
-  @State prioritizeInternal: boolean = false;
+  @State dashboardLoadingVisible: boolean = initialDashboardLoadingVisible();
+  @State prioritizeInternal: boolean = initialStartupPrioritizeInternal();
   @State secureConnectionFromSettings: boolean = false;
-  @State appLocked: boolean = false;
+  @State appLocked: boolean = initialStartupAppLocked();
   @State appUnlocking: boolean = false;
   @State appLockAuthPending: boolean = false;
 
@@ -239,16 +305,16 @@ export struct AppRuntimeHost {
   @State connectionError: ConnectionError | undefined = undefined;
   @State connectionErrorBackTarget: number = AppRoute.MANUAL_SERVER;
   connectionProbeToken: number = 0;
-  @State dashboardUrl: string = '';
+  @State dashboardUrl: string = initialStartupDashboardUrl();
   @State dashboardLoadedUrl: string = '';
-  @State dashboardCurrentUrl: string = '';
+  @State dashboardCurrentUrl: string = initialStartupDashboardUrl();
   @State dashboardCurrentIsDashboardView: boolean = false;
-  @State dashboardClearHistoryPending: boolean = false;
+  @State dashboardClearHistoryPending: boolean = true;
   @State nativeSettingsReturnUrl: string = '';
   @State dashboardBackToHomePending: boolean = false;
   @State dashboardBridgeReady: boolean = false;
   @State dashboardAuthProvided: boolean = false;
-  @State preferredThemeDark: boolean = false;
+  @State preferredThemeDark: boolean = initialStartupResolvedDark();
   @State discoverySpinAngle: number = 0;
   @State discoveryPulseScale: number = 1;
   @State showDiscoveredSheet: boolean = false;
@@ -264,9 +330,15 @@ export struct AppRuntimeHost {
   private applyingSensorFlags: boolean = false;
   private lastSensorPreferenceKey: string = '';
   private dashboardConnectionWaitToken: number = 0;
+  private dashboardPostConnectFallbackToken: number = 0;
   private appReviewPromptToken: number = 0;
   private appReviewPromptInFlight: boolean = false;
   private dashboardFrontendConnected: boolean = false;
+  private dashboardFrontendRendered: boolean = false;
+  private wasBackgroundedWhileLoading: boolean = false;
+  private hasBeenBackgrounded: boolean = false;
+  private deferredStartupCompleted: boolean = false;
+  private deferredStartupTimer: number = -1;
   @State viewportWidth: number = AppDeviceRuntimeService.defaultViewportWidth();
   @State viewportHeight: number = 0;
   @State settingsRefreshTick: number = 0;
@@ -551,8 +623,12 @@ export struct AppRuntimeHost {
       this.dashboardBlockedReason = resolution.reason;
       this.dashboardBridgeReady = false;
       this.dashboardAuthProvided = false;
+      this.dashboardFrontendConnected = false;
+      this.dashboardFrontendRendered = false;
+      this.dashboardLoadingVisible = false;
       this.dashboardConnectionErrorVisible = false;
       this.dashboardConnectionWaitToken += 1;
+      this.dashboardPostConnectFallbackToken += 1;
       try {
         this.webCtrl.loadUrl('about:blank');
       } catch (_) {
@@ -582,6 +658,7 @@ export struct AppRuntimeHost {
         this.dashboardCurrentUrl = currentUrl;
       }
       if (shouldReload) {
+        this.beginDashboardLoading();
         this.forceLoadDashboard(resolution.url);
       }
     }
@@ -641,33 +718,80 @@ export struct AppRuntimeHost {
   }
 
   aboutToAppear(): void {
-    this.refreshServerOptions();
     if (this.firstAppearHandled) {
+      this.refreshServerOptions();
       this.refreshHomeNetworkStatus();
       return;
     }
     this.firstAppearHandled = true;
+    const preRestored = AppStorage.get<boolean>('startupSettingsRestored') ?? false;
+    if (preRestored) {
+      AppStorage.set<boolean>('startupSettingsRestored', false);
+      this.homeWifiSsids = initialStartupHomeWifiSsids();
+      this.prioritizeInternal = initialStartupPrioritizeInternal();
+      this.finishInitialAppear();
+      return;
+    }
     this.restoreInstanceAppSettingsState()
-      .then((): Promise<void> => this.loadSensorStates())
-      .then((): void => this.refreshSensorLiveRows())
       .then((): Promise<void> => this.refreshHomeNetworkStatusNow('', false))
       .catch((): void => {})
       .finally((): void => {
-        AppLifecycleRuntimeService.aboutToAppear(this, AppRuntimeCallbackFactory.lifecycle(this));
-        if (this.step === AppRoute.DASHBOARD) {
-          this.handleDashboardConnectionLoadStarted();
-        }
-        this.refreshHomeNetworkStatus();
-        this.refreshAssistWakeWordRuntime();
-        this.openPendingNotificationUri();
-        this.openPendingEntityDetailFromCard();
-        this.openPendingAssistLaunch();
-        this.openPendingNfcOverlay();
-        this.openPendingShortcut();
+        this.finishInitialAppear();
       });
   }
 
+  private finishInitialAppear(): void {
+    AppLifecycleRuntimeService.aboutToAppear(this, AppRuntimeCallbackFactory.lifecycle(this));
+    if (this.step === AppRoute.DASHBOARD && !this.dashboardInsecureBlocked) {
+      this.handleDashboardConnectionLoadStarted();
+    }
+    this.openPendingNotificationUri();
+    this.openPendingEntityDetailFromCard();
+    this.openPendingAssistLaunch();
+    this.openPendingNfcOverlay();
+    this.openPendingShortcut();
+    this.scheduleDeferredStartupTasks();
+  }
+
+  private scheduleDeferredStartupTasks(): void {
+    if (this.deferredStartupCompleted || this.deferredStartupTimer >= 0) {
+      return;
+    }
+    const waitingForDashboard = this.step === AppRoute.DASHBOARD &&
+      this.dashboardLoadingVisible &&
+      !this.dashboardInsecureBlocked &&
+      !this.appLocked;
+    const delayMs = waitingForDashboard ? DEFERRED_STARTUP_FALLBACK_MS : 150;
+    this.deferredStartupTimer = setTimeout((): void => {
+      this.deferredStartupTimer = -1;
+      this.runDeferredStartupTasksOnce();
+    }, delayMs);
+  }
+
+  private runDeferredStartupTasksOnce(): void {
+    if (this.deferredStartupCompleted) {
+      return;
+    }
+    this.deferredStartupCompleted = true;
+    if (this.deferredStartupTimer >= 0) {
+      clearTimeout(this.deferredStartupTimer);
+      this.deferredStartupTimer = -1;
+    }
+    this.systemEventService.refreshSensorEventSubscriptions();
+    AppLifecycleRuntimeService.startDeferredServices(this, AppRuntimeCallbackFactory.lifecycle(this));
+    this.refreshServerOptions();
+    this.refreshHomeNetworkStatus();
+    this.refreshAssistWakeWordRuntime();
+    this.loadSensorStates()
+      .then((): void => this.refreshSensorLiveRows())
+      .catch((): void => {});
+  }
+
   aboutToDisappear(): void {
+    if (this.deferredStartupTimer >= 0) {
+      clearTimeout(this.deferredStartupTimer);
+      this.deferredStartupTimer = -1;
+    }
     if (this.improvRuntimeService.isActive()) {
       this.closeImprovOverlay();
     }
@@ -744,6 +868,64 @@ export struct AppRuntimeHost {
     this.dashboardLoadedUrl = url;
   }
 
+  private serverReportsLoaded(): boolean {
+    return this.isHomeAssistantAtLeast(2026, 8);
+  }
+
+  private beginDashboardLoading(): void {
+    this.dashboardFrontendConnected = false;
+    this.dashboardFrontendRendered = false;
+    this.dashboardPostConnectFallbackToken += 1;
+    this.dashboardConnectionErrorVisible = false;
+    this.dashboardLoadingVisible = !this.dashboardInsecureBlocked;
+    if (!this.dashboardInsecureBlocked) {
+      this.scheduleDashboardConnectionWait();
+    }
+  }
+
+  private showDashboardContent(): void {
+    this.dashboardFrontendConnected = true;
+    this.dashboardFrontendRendered = true;
+    this.dashboardLoadingVisible = false;
+    this.dashboardConnectionErrorVisible = false;
+    this.dashboardConnectionWaitToken += 1;
+    this.dashboardPostConnectFallbackToken += 1;
+    this.clearPendingDashboardHistory();
+    this.scheduleAppReviewPrompt();
+    if (!this.deferredStartupCompleted) {
+      if (this.deferredStartupTimer >= 0) {
+        clearTimeout(this.deferredStartupTimer);
+      }
+      this.deferredStartupTimer = setTimeout((): void => {
+        this.deferredStartupTimer = -1;
+        this.runDeferredStartupTasksOnce();
+      }, DEFERRED_STARTUP_AFTER_DASHBOARD_MS);
+    }
+  }
+
+  handleDashboardPageReady(): void {
+    if (this.dashboardLoadingVisible && this.shouldSkipDashboardConnectionWait()) {
+      this.showDashboardContent();
+    }
+  }
+
+  handleDashboardFrontendLoaded(): void {
+    if (this.dashboardInsecureBlocked) {
+      return;
+    }
+    this.showDashboardContent();
+  }
+
+  handleDashboardFrontendRendered(): void {
+    if (this.dashboardInsecureBlocked) {
+      return;
+    }
+    this.dashboardFrontendRendered = true;
+    if (this.dashboardLoadingVisible && this.dashboardFrontendConnected && !this.serverReportsLoaded()) {
+      this.showDashboardContent();
+    }
+  }
+
   handleDashboardConnectionError(): void {
     if (this.dashboardInsecureBlocked || this.step !== AppRoute.DASHBOARD) {
       return;
@@ -752,6 +934,8 @@ export struct AppRuntimeHost {
       return;
     }
     this.dashboardFrontendConnected = false;
+    this.dashboardFrontendRendered = false;
+    this.dashboardPostConnectFallbackToken += 1;
     this.dashboardBridgeReady = false;
     this.dashboardAuthProvided = false;
     this.scheduleDashboardConnectionWait();
@@ -762,6 +946,8 @@ export struct AppRuntimeHost {
       return;
     }
     this.dashboardFrontendConnected = false;
+    this.dashboardFrontendRendered = false;
+    this.dashboardPostConnectFallbackToken += 1;
     if (!this.dashboardConnectionErrorVisible) {
       this.scheduleDashboardConnectionWait();
     }
@@ -777,17 +963,42 @@ export struct AppRuntimeHost {
   handleDashboardConnectionStatus(connected: boolean): void {
     if (connected) {
       this.dashboardFrontendConnected = true;
-      this.dashboardConnectionWaitToken += 1;
       this.dashboardConnectionErrorVisible = false;
-      this.scheduleAppReviewPrompt();
+      if (!this.dashboardLoadingVisible) {
+        this.showDashboardContent();
+        return;
+      }
+      if (this.serverReportsLoaded()) {
+        return;
+      }
+      if (this.dashboardFrontendRendered) {
+        this.showDashboardContent();
+        return;
+      }
+      this.scheduleDashboardPostConnectFallback();
       return;
     }
     if (this.dashboardInsecureBlocked || this.step !== AppRoute.DASHBOARD) {
       return;
     }
     this.dashboardFrontendConnected = false;
+    this.dashboardFrontendRendered = false;
+    this.dashboardPostConnectFallbackToken += 1;
     this.cancelAppReviewPrompt();
     this.scheduleDashboardConnectionWait();
+  }
+
+  private scheduleDashboardPostConnectFallback(): void {
+    const token = this.dashboardPostConnectFallbackToken + 1;
+    this.dashboardPostConnectFallbackToken = token;
+    setTimeout((): void => {
+      if (this.dashboardPostConnectFallbackToken !== token || !this.dashboardLoadingVisible) {
+        return;
+      }
+      if (this.dashboardFrontendConnected) {
+        this.showDashboardContent();
+      }
+    }, DASHBOARD_POST_CONNECT_RENDER_FALLBACK_MS);
   }
 
   waitDashboardConnection(): void {
@@ -800,11 +1011,9 @@ export struct AppRuntimeHost {
     this.dashboardUrl = targetUrl;
     this.dashboardCurrentUrl = targetUrl;
     this.dashboardLoadedUrl = '';
-    this.dashboardConnectionErrorVisible = false;
-    this.dashboardFrontendConnected = false;
     this.dashboardBridgeReady = false;
     this.dashboardAuthProvided = false;
-    this.scheduleDashboardConnectionWait();
+    this.beginDashboardLoading();
     this.forceLoadDashboard(targetUrl);
   }
 
@@ -831,8 +1040,14 @@ export struct AppRuntimeHost {
     const token = this.dashboardConnectionWaitToken + 1;
     this.dashboardConnectionWaitToken = token;
     setTimeout((): void => {
-      if (this.dashboardConnectionWaitToken !== token || this.dashboardFrontendConnected ||
+      if (this.dashboardConnectionWaitToken !== token ||
         !this.isAppActive() || this.shouldSkipDashboardConnectionWait()) {
+        return;
+      }
+      if (this.dashboardFrontendConnected) {
+        if (this.dashboardLoadingVisible) {
+          this.showDashboardContent();
+        }
         return;
       }
       this.dashboardConnectionErrorVisible = true;
@@ -901,7 +1116,7 @@ export struct AppRuntimeHost {
   }
 
   private shouldSkipDashboardConnectionWait(): boolean {
-    if (this.step !== AppRoute.DASHBOARD || this.dashboardInsecureBlocked) {
+    if (this.step !== AppRoute.DASHBOARD || this.dashboardInsecureBlocked || this.appLocked) {
       return true;
     }
     const firstSegment = this.firstDashboardPathSegment();
@@ -1064,6 +1279,7 @@ export struct AppRuntimeHost {
     return parsedMajor > major || (parsedMajor === major && parsedMinor >= minor);
   }
   openCompanionSettings(): void {
+    this.runDeferredStartupTasksOnce();
     this.settingsDetailTitle = '';
     this.settingsDetailSummary = '';
     this.settingsDetailBody = '';
@@ -1096,6 +1312,7 @@ export struct AppRuntimeHost {
     this.dashboardBridgeReady = false;
     this.dashboardAuthProvided = false;
     this.step = AppRoute.DASHBOARD;
+    this.beginDashboardLoading();
     this.applyThemePreferences();
     this.applyWindowPreferences();
     this.runPendingDashboardTasks();
@@ -1113,6 +1330,7 @@ export struct AppRuntimeHost {
   }
 
   openServerSettings(): void {
+    this.runDeferredStartupTasksOnce();
     this.showDeleteServerDialog = false;
     this.deletingServer = false;
     this.showServerEditDialog = false;
@@ -1192,6 +1410,14 @@ export struct AppRuntimeHost {
       this.handleDashboardConnectionStatus(ExternalBusService.stringPayload(payload, 'event', '') === 'connected');
       return;
     }
+    if (type === 'frontend/loaded') {
+      this.handleDashboardFrontendLoaded();
+      return;
+    }
+    if (type === 'harmony_frontend_rendered') {
+      this.handleDashboardFrontendRendered();
+      return;
+    }
     if (type === 'result') {
       const resultId = ExternalBusService.id(payload);
       if (this.pendingImprovCommandIds.has(resultId)) {
@@ -1221,17 +1447,37 @@ export struct AppRuntimeHost {
     const context = this.context();
     const activeId = ServerManager.getActiveServerIdSync(context);
     const normalizedBaseUrl = UrlService.normalizeBaseUrl(baseUrl);
-    let targetId = normalizedBaseUrl.length > 0 ? ServerManager.findServerIdByBaseUrlSync(context, normalizedBaseUrl) : '';
-    if (targetId.length === 0) {
-      targetId = activeId;
+    let targetId = activeId;
+    if (normalizedBaseUrl.length > 0 && activeId.length > 0) {
+      const activeInfo = ServerManager.getServerInfoSync(context, activeId);
+      const activeKey = UrlService.normalizeBaseUrl(activeInfo.baseUrl).toLowerCase();
+      if (activeKey !== normalizedBaseUrl.toLowerCase()) {
+        const matchedId = ServerManager.findServerIdByBaseUrlSync(context, normalizedBaseUrl);
+        if (matchedId.length > 0) {
+          targetId = matchedId;
+        }
+      }
+    } else if (normalizedBaseUrl.length > 0) {
+      targetId = ServerManager.findServerIdByBaseUrlSync(context, normalizedBaseUrl);
     }
     if (targetId.length === 0) {
       return { accessToken: '', expiresIn: 0 };
     }
+    if (!forceRefresh) {
+      const cachedInfo = ServerManager.getServerInfoSync(context, targetId);
+      const cachedToken = cachedInfo.accessToken.trim();
+      if (cachedToken.length > 0 &&
+        (cachedInfo.refreshToken.trim().length === 0 || cachedInfo.accessTokenExpiresAt > Date.now())) {
+        const expiresIn = cachedInfo.accessTokenExpiresAt > 0
+          ? Math.max(0, Math.ceil((cachedInfo.accessTokenExpiresAt - Date.now()) / 1000))
+          : 1800;
+        return { accessToken: cachedToken, expiresIn };
+      }
+    }
     const session: ServerAuthSession = forceRefresh
       ? await ServerAuthRepository.refreshWithBaseUrl(context, targetId, normalizedBaseUrl)
       : await ServerAuthRepository.loadFreshWithBaseUrl(context, targetId, normalizedBaseUrl);
-    const latestInfo = await ServerManager.getServerInfo(context, targetId);
+    const latestInfo = ServerManager.getServerInfoSync(context, targetId);
     if (targetId === activeId && StorageService.hasLogin(latestInfo)) {
       AppSessionRuntimeService.applyServerInfoToState(this, latestInfo);
     }
@@ -1280,6 +1526,9 @@ export struct AppRuntimeHost {
       return;
     }
     await AuthFlowRuntimeService.fetchHaConfig(this, AppRuntimeCallbackFactory.authFlow(this), connectionBaseUrl);
+    if (this.haVersion.trim().length > 0) {
+      AppSettingsStore.saveServerHaVersion(this.context(), this.haVersion).catch((): void => {});
+    }
     this.persistActiveServerNameFromConfig();
   }
 
@@ -1346,7 +1595,7 @@ export struct AppRuntimeHost {
     this.dashboardCurrentIsDashboardView = false;
     this.nativeSettingsReturnUrl = '';
     DashboardRuntimeService.openDashboard(this, AppRuntimeCallbackFactory.dashboard(this));
-    this.handleDashboardConnectionLoadStarted();
+    this.beginDashboardLoading();
     this.refreshHomeNetworkStatus();
   }
 
@@ -1356,6 +1605,9 @@ export struct AppRuntimeHost {
       this,
       (): void => this.ignoreAppLockTransitions(),
       (): void => {
+        if (this.step === AppRoute.DASHBOARD && this.dashboardLoadingVisible && !this.dashboardFrontendConnected) {
+          this.handleDashboardConnectionLoadStarted();
+        }
         this.openPendingNotificationUri();
         this.openPendingAssistLaunch();
         this.openPendingNfcOverlay();
@@ -1413,6 +1665,12 @@ export struct AppRuntimeHost {
       this.dashboardConnectionWaitToken += 1;
       this.cancelAppReviewPrompt();
       this.dashboardConnectionErrorVisible = false;
+      if (this.step === AppRoute.WELCOME || this.step === AppRoute.LOGIN) {
+        this.dashboardLoadingVisible = false;
+        this.dashboardFrontendConnected = false;
+        this.dashboardFrontendRendered = false;
+        this.dashboardPostConnectFallbackToken += 1;
+      }
     }
   }
 
@@ -1470,6 +1728,10 @@ export struct AppRuntimeHost {
   }
 
   private resetLoginState(): void {
+    this.dashboardLoadingVisible = false;
+    this.dashboardFrontendConnected = false;
+    this.dashboardFrontendRendered = false;
+    this.dashboardPostConnectFallbackToken += 1;
     AppSessionRuntimeService.resetLoginState(
       this.context(),
       this,
@@ -1599,10 +1861,32 @@ export struct AppRuntimeHost {
   isIgnoringAppLockTransitions(): boolean { return this.appLockAuthPending || this.appUnlocking || Date.now() < this.appLockIgnoreTransitionsUntil; }
 
   private onAppForegroundTick(): void {
+    if (!this.hasBeenBackgrounded) {
+      this.openPendingNotificationUri();
+      this.openPendingAssistLaunch();
+      this.openPendingShortcut();
+      return;
+    }
+    this.runDeferredStartupTasksOnce();
     AppLifecycleRuntimeService.onForeground(this, AppRuntimeCallbackFactory.lifecycle(this));
     this.refreshAssistWakeWordRuntime();
     if (this.step === AppRoute.DASHBOARD && !this.appLocked) {
+      if (
+        this.wasBackgroundedWhileLoading &&
+        this.dashboardLoadingVisible &&
+        !this.dashboardFrontendConnected &&
+        !this.dashboardInsecureBlocked &&
+        !this.dashboardConnectionErrorVisible &&
+        this.dashboardUrl.trim().length > 0
+      ) {
+        this.wasBackgroundedWhileLoading = false;
+        this.forceLoadDashboard(this.dashboardUrl);
+      } else {
+        this.wasBackgroundedWhileLoading = false;
+      }
       this.handleDashboardForegroundConnectionWait();
+    } else {
+      this.wasBackgroundedWhileLoading = false;
     }
     this.openPendingNotificationUri();
     this.openPendingAssistLaunch();
@@ -1610,6 +1894,10 @@ export struct AppRuntimeHost {
   }
 
   private onAppBackgroundTick(): void {
+    this.hasBeenBackgrounded = true;
+    this.wasBackgroundedWhileLoading = this.step === AppRoute.DASHBOARD &&
+      this.dashboardLoadingVisible &&
+      !this.dashboardFrontendConnected;
     if (this.improvRuntimeService.isActive()) {
       this.closeImprovOverlay();
     }
@@ -1731,7 +2019,7 @@ export struct AppRuntimeHost {
       this.dashboardAuthProvided = false;
     }
     if (serverSwitched) {
-      this.handleDashboardConnectionLoadStarted();
+      this.beginDashboardLoading();
       this.forceLoadDashboard(targetUrl);
       this.clearPendingNotificationUri();
       return;
@@ -1739,16 +2027,13 @@ export struct AppRuntimeHost {
     this.tryRunWebScript(CardEntityDetailLaunchService.navigateToDashboardScript(targetUrl), (raw): void => {
       const result = String(raw);
       if (result === 'true' || result === '"true"') {
-        this.dashboardFrontendConnected = true;
-        this.dashboardConnectionErrorVisible = false;
-        this.dashboardConnectionWaitToken += 1;
+        this.showDashboardContent();
         return;
       }
       this.dashboardLoadedUrl = '';
-      this.dashboardFrontendConnected = false;
       this.dashboardBridgeReady = false;
       this.dashboardAuthProvided = false;
-      this.handleDashboardConnectionLoadStarted();
+      this.beginDashboardLoading();
       this.forceLoadDashboard(targetUrl);
     });
     this.clearPendingNotificationUri();
@@ -1774,7 +2059,7 @@ export struct AppRuntimeHost {
     AppSessionRuntimeService.applyServerInfoToState(this, info);
     this.syncCardServerConnection();
     this.configSummary = Localization.t('common_not_set');
-    this.haVersion = '';
+    this.haVersion = AppStorage.get<string>('haServerVersion') ?? '';
     this.applyThemePreferences();
     this.applyWindowPreferences();
     this.runPendingDashboardTasks();
@@ -1943,7 +2228,7 @@ export struct AppRuntimeHost {
     AppSessionRuntimeService.applyServerInfoToState(this, record.info);
     this.syncCardServerConnection();
     this.configSummary = Localization.t('common_not_set');
-    this.haVersion = '';
+    this.haVersion = AppStorage.get<string>('haServerVersion') ?? '';
     this.applyThemePreferences();
     this.applyWindowPreferences();
     this.resetSensorRuntime();
@@ -2461,7 +2746,7 @@ export struct AppRuntimeHost {
         }
         this.applyStoredServerInfo(info);
         this.configSummary = Localization.t('common_not_set');
-        this.haVersion = '';
+        this.haVersion = AppStorage.get<string>('haServerVersion') ?? '';
         const nextDashboardUrl = UrlService.buildDashboardUrl(info.baseUrl);
         this.dashboardUrl = nextDashboardUrl;
         this.dashboardLoadedUrl = '';

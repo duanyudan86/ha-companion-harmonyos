@@ -44,6 +44,9 @@ export class ServerInstanceStore {
   private static readonly ACCESS_TOKEN: string = 'access_token';
   private static readonly REFRESH_TOKEN: string = 'refresh_token';
   private static readonly WEBHOOK_SECRET: string = 'webhook_secret';
+  private static runtimeCache: ServerRuntimeState | undefined = undefined;
+  private static recordCache: Map<string, ServerInstanceRecord> = new Map<string, ServerInstanceRecord>();
+  private static missingRecordIds: Set<string> = new Set<string>();
 
   static async list(context: common.Context): Promise<ServerInstanceRecord[]> {
     const accounts = await ServerInstanceStore.getAllAccounts();
@@ -96,12 +99,15 @@ export class ServerInstanceStore {
     await SystemAssetStore.saveString(ServerInstanceStore.assetAlias(id, ServerInstanceStore.ACCESS_TOKEN), normalizedInfo.accessToken);
     await SystemAssetStore.saveString(ServerInstanceStore.assetAlias(id, ServerInstanceStore.REFRESH_TOKEN), normalizedInfo.refreshToken);
     await SystemAssetStore.saveString(ServerInstanceStore.assetAlias(id, ServerInstanceStore.WEBHOOK_SECRET), normalizedInfo.webhookSecret);
+    ServerInstanceStore.invalidateRecordCache(id);
     const runtime = await ServerInstanceStore.loadRuntime(context);
     if (!runtime.serverOrder.includes(id)) {
       runtime.serverOrder.push(id);
     }
     await ServerInstanceStore.saveRuntime(context, runtime);
-    return ServerInstanceStore.loadSync(context, id) ?? ServerInstanceStore.payload(id, name, normalizedInfo, createdAt, now);
+    const savedPayload = ServerInstanceStore.payload(id, name, normalizedInfo, createdAt, now);
+    ServerInstanceStore.cacheRecord(savedPayload);
+    return ServerInstanceStore.cloneRecord(savedPayload);
   }
 
   static async remove(context: common.Context, id: string): Promise<void> {
@@ -117,6 +123,7 @@ export class ServerInstanceStore {
     await SystemAssetStore.remove(ServerInstanceStore.assetAlias(normalized, ServerInstanceStore.ACCESS_TOKEN));
     await SystemAssetStore.remove(ServerInstanceStore.assetAlias(normalized, ServerInstanceStore.REFRESH_TOKEN));
     await SystemAssetStore.remove(ServerInstanceStore.assetAlias(normalized, ServerInstanceStore.WEBHOOK_SECRET));
+    ServerInstanceStore.invalidateRecordCache(normalized);
     const runtime = await ServerInstanceStore.loadRuntime(context);
     runtime.serverOrder = runtime.serverOrder.filter((item: string): boolean => item !== normalized);
     if (runtime.activeServerId === normalized) {
@@ -130,15 +137,20 @@ export class ServerInstanceStore {
     for (let i = 0; i < records.length; i++) {
       await ServerInstanceStore.remove(context, records[i].id);
     }
+    ServerInstanceStore.clearCaches();
     await ServerInstanceStore.saveRuntime(context, new ServerRuntimePayload());
   }
 
   static async loadRuntime(context: common.Context): Promise<ServerRuntimeState> {
+    if (ServerInstanceStore.runtimeCache) {
+      return ServerInstanceStore.cloneRuntime(ServerInstanceStore.runtimeCache);
+    }
     const state = new ServerRuntimePayload();
     try {
       const pref = await ServerInstanceStore.getPreferences(context);
       state.activeServerId = ServerInstanceStore.stringValue(await ServerInstanceStore.getValue(pref, ServerInstanceStore.ACTIVE_SERVER_ID, ''));
       state.serverOrder = ServerInstanceStore.parseStringArray(await ServerInstanceStore.getValue(pref, ServerInstanceStore.SERVER_ORDER, '[]'));
+      ServerInstanceStore.runtimeCache = ServerInstanceStore.cloneRuntime(state);
     } catch (_) {
       return state;
     }
@@ -146,11 +158,15 @@ export class ServerInstanceStore {
   }
 
   static loadRuntimeSync(context: common.Context): ServerRuntimeState {
+    if (ServerInstanceStore.runtimeCache) {
+      return ServerInstanceStore.cloneRuntime(ServerInstanceStore.runtimeCache);
+    }
     const state = new ServerRuntimePayload();
     try {
       const pref = preferences.getPreferencesSync(context, { name: ServerInstanceStore.RUNTIME_PREFERENCES_NAME });
       state.activeServerId = ServerInstanceStore.stringValue(pref.getSync(ServerInstanceStore.ACTIVE_SERVER_ID, ''));
       state.serverOrder = ServerInstanceStore.parseStringArray(pref.getSync(ServerInstanceStore.SERVER_ORDER, '[]'));
+      ServerInstanceStore.runtimeCache = ServerInstanceStore.cloneRuntime(state);
     } catch (_) {
       return state;
     }
@@ -163,6 +179,7 @@ export class ServerInstanceStore {
       await ServerInstanceStore.putValue(pref, ServerInstanceStore.ACTIVE_SERVER_ID, state.activeServerId);
       await ServerInstanceStore.putValue(pref, ServerInstanceStore.SERVER_ORDER, JSON.stringify(state.serverOrder));
       await ServerInstanceStore.flush(pref);
+      ServerInstanceStore.runtimeCache = ServerInstanceStore.cloneRuntime(state);
     } catch (error) {
       throw ServerInstanceStore.errorFrom(error);
     }
@@ -238,6 +255,13 @@ export class ServerInstanceStore {
     if (id.length === 0) {
       return undefined;
     }
+    const cached = ServerInstanceStore.recordCache.get(id);
+    if (cached) {
+      return ServerInstanceStore.cloneRecord(cached);
+    }
+    if (ServerInstanceStore.missingRecordIds.has(id)) {
+      return undefined;
+    }
     const manager = appAccount.createAppAccountManager();
     const accountName = ServerInstanceStore.accountName(id);
     try {
@@ -254,18 +278,55 @@ export class ServerInstanceStore {
         ServerInstanceStore.customData(manager, accountName, 'remoteUiUrl')
       );
       if (!StorageService.hasCredentials(info)) {
+        ServerInstanceStore.missingRecordIds.add(id);
         return undefined;
       }
-      return ServerInstanceStore.payload(
+      const record = ServerInstanceStore.payload(
         id,
         ServerInstanceStore.customData(manager, accountName, 'displayName'),
         ServerInstanceStore.normalizeInfo(info),
         ServerInstanceStore.numberText(ServerInstanceStore.customData(manager, accountName, 'createdAt')),
         ServerInstanceStore.numberText(ServerInstanceStore.customData(manager, accountName, 'updatedAt'))
       );
+      ServerInstanceStore.cacheRecord(record);
+      return ServerInstanceStore.cloneRecord(record);
     } catch (_) {
       return undefined;
     }
+  }
+
+  private static cacheRecord(record: ServerInstanceRecord): void {
+    ServerInstanceStore.missingRecordIds.delete(record.id);
+    ServerInstanceStore.recordCache.set(record.id, ServerInstanceStore.cloneRecord(record));
+  }
+
+  private static invalidateRecordCache(id: string): void {
+    const normalized = ServerInstanceStore.normalizeId(id);
+    ServerInstanceStore.recordCache.delete(normalized);
+    ServerInstanceStore.missingRecordIds.delete(normalized);
+  }
+
+  private static clearCaches(): void {
+    ServerInstanceStore.runtimeCache = undefined;
+    ServerInstanceStore.recordCache.clear();
+    ServerInstanceStore.missingRecordIds.clear();
+  }
+
+  private static cloneRuntime(state: ServerRuntimeState): ServerRuntimeState {
+    const copy = new ServerRuntimePayload();
+    copy.activeServerId = state.activeServerId;
+    copy.serverOrder = state.serverOrder.slice();
+    return copy;
+  }
+
+  private static cloneRecord(record: ServerInstanceRecord): ServerInstanceRecord {
+    return ServerInstanceStore.payload(
+      record.id,
+      record.name,
+      ServerInstanceStore.normalizeInfo(record.info),
+      record.createdAt,
+      record.updatedAt
+    );
   }
 
   private static customData(manager: appAccount.AppAccountManager, accountName: string, key: string): string {

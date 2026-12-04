@@ -2,6 +2,7 @@ export interface AppSettingsKeySet {
   PREFERENCES_NAME: string;
   WEBSOCKET_MODE: string;
   SERVER_NAME_OVERRIDE: string;
+  SERVER_HA_VERSION: string;
   SERVER_EXTERNAL_URL: string;
   SERVER_INTERNAL_URL: string;
   SECURE_CONNECTION_CHOICE: string;
@@ -55,6 +56,7 @@ export const AppSettingsKeys: AppSettingsKeySet = {
   PREFERENCES_NAME: 'ha_app_settings',
   WEBSOCKET_MODE: 'websocket_mode',
   SERVER_NAME_OVERRIDE: 'server_name_override',
+  SERVER_HA_VERSION: 'server_ha_version',
   SERVER_EXTERNAL_URL: 'server_external_url',
   SERVER_INTERNAL_URL: 'server_internal_url',
   SECURE_CONNECTION_CHOICE: 'secure_connection_choice',
@@ -107,6 +109,7 @@ export const AppSettingsKeys: AppSettingsKeySet = {
 export const AppSettingsScopedKeys: string[] = [
   AppSettingsKeys.WEBSOCKET_MODE,
   AppSettingsKeys.SERVER_NAME_OVERRIDE,
+  AppSettingsKeys.SERVER_HA_VERSION,
   AppSettingsKeys.SERVER_EXTERNAL_URL,
   AppSettingsKeys.SERVER_INTERNAL_URL,
   AppSettingsKeys.SECURE_CONNECTION_CHOICE,

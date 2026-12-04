@@ -7,6 +7,7 @@ import { DashboardPage } from '../features/dashboard/DashboardPage';
 import { DashboardInsecureBlockPage } from '../features/dashboard/DashboardInsecureBlockPage';
 import { ExternalAppProxy } from '../features/dashboard/ExternalAppProxy';
 import { DashboardConnectionErrorDialog } from '../features/dashboard/DashboardConnectionErrorDialog';
+import { LoadingView } from '../shared/components/LoadingView';
 import { AppRoute } from './AppRoute';
 
 @Component
@@ -22,6 +23,7 @@ export struct AppWebRuntimeHost {
   @Prop dashboardMissingHomeSetup: boolean = false;
   @Prop dashboardBlockedReason: string = '';
   @Prop dashboardConnectionErrorVisible: boolean = false;
+  @Prop dashboardLoadingVisible: boolean = false;
   @Prop dashboardAuthProvided: boolean = false;
   @Prop pageZoomLevel: string = '100';
   @Prop pinchToZoomEnabled: boolean = false;
@@ -86,6 +88,7 @@ export struct AppWebRuntimeHost {
           dashboardUrl: this.dashboardUrl,
           loadedDashboardUrl: this.dashboardLoadedUrl,
           isActiveDashboard: this.route === AppRoute.DASHBOARD,
+          dashboardLoadingVisible: this.dashboardLoadingVisible,
           dashboardAuthProvided: this.dashboardAuthProvided,
           pageZoomLevel: this.pageZoomLevel,
           pinchToZoomEnabled: this.pinchToZoomEnabled,
@@ -102,6 +105,11 @@ export struct AppWebRuntimeHost {
           onConnectionLoadStarted: this.onDashboardConnectionLoadStarted,
           onMessage: this.onMessage,
           onUrlGuard: this.onUrlGuard
+        })
+        LoadingView({
+          visible: this.dashboardLoadingVisible,
+          dark: this.dark,
+          showBrand: true
         })
         if (this.dashboardConnectionErrorVisible) {
           DashboardConnectionErrorDialog({

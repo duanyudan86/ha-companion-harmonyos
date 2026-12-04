@@ -8,6 +8,7 @@ export const EN_US: Map<string, string> = new Map<string, string>([
   ['app_lock_auth_enable_title', 'Enable app lock'],
   ['auth_no_local_authenticator', 'No screen credential or biometric authentication is available on this device.'],
   ['app_ready', 'Ready'],
+  ['loading_screen_project_from', 'A project from the'],
   ['app_signed_out', 'Signed out'],
   ['app_config_fetch_exception', 'Failed to fetch configuration: {error}'],
   ['auth_enter_server_first', 'Enter or choose a server address first'],

@@ -122,10 +122,48 @@ export class AppSettingsStore {
     await AppSettingsStore.flush(pref);
   }
 
+  static async saveServerHaVersion(context: common.Context, version: string): Promise<void> {
+    const normalized = version.trim();
+    if (normalized.length === 0) {
+      return;
+    }
+    AppSettingsStore.setAppStorage<string>('haServerVersion', normalized);
+    const pref = await AppSettingsStore.getPreferences(context);
+    await AppSettingsStore.putActiveValue(context, pref, AppSettingsKeys.SERVER_HA_VERSION, normalized);
+    await AppSettingsStore.flush(pref);
+  }
+
   static async loadHomeNetwork(context: common.Context): Promise<HomeNetworkSettings> {
     const pref = await AppSettingsStore.getPreferences(context);
     const serverId = AppSettingsStore.activeServerId(context);
     return AppSettingsStore.loadHomeNetworkForServer(pref, serverId);
+  }
+
+  static loadHomeNetworkSync(context: common.Context): HomeNetworkSettings {
+    const pref = AppSettingsStore.getPreferencesSync(context);
+    const serverId = AppSettingsStore.activeServerId(context);
+    const rawWifiSsidsValue = AppSettingsStore.getValueSync(
+      pref,
+      serverId,
+      AppSettingsKeys.HOME_WIFI_SSIDS_JSON,
+      AppSettingsStore.MISSING_HOME_WIFI_SSIDS_JSON
+    );
+    const rawWifiSsids = AppSettingsValueCodec.stringArrayField(rawWifiSsidsValue);
+    const shouldUseLegacyHomeNetworkName = rawWifiSsidsValue === AppSettingsStore.MISSING_HOME_WIFI_SSIDS_JSON;
+    const legacyHomeNetworkName = AppSettingsValueCodec.stringField(
+      AppSettingsStore.getValueSync(pref, serverId, AppSettingsKeys.HOME_NETWORK_NAME, '')
+    );
+    const settings = HomeNetworkService.settingsFromStored(
+      rawWifiSsids,
+      shouldUseLegacyHomeNetworkName ? legacyHomeNetworkName : '',
+      AppSettingsValueCodec.booleanField(AppSettingsStore.getValueSync(pref, serverId, AppSettingsKeys.PRIORITIZE_INTERNAL, false))
+    );
+    if (shouldUseLegacyHomeNetworkName && rawWifiSsids.length === 0 && settings.wifiSsids.length > 0) {
+      AppSettingsStore.putValue(pref, AppSettingsStore.valueKey(serverId, AppSettingsKeys.HOME_WIFI_SSIDS_JSON), JSON.stringify(settings.wifiSsids))
+        .then((): Promise<void> => AppSettingsStore.flush(pref))
+        .catch((): void => {});
+    }
+    return settings;
   }
 
   static async loadServerConnectionPolicySettings(
@@ -255,202 +293,224 @@ export class AppSettingsStore {
   static async restoreToAppStorage(context: common.Context): Promise<void> {
     const pref = await AppSettingsStore.getPreferences(context);
     const serverId = AppSettingsStore.activeServerId(context);
+    const normalizedCardFreq = AppSettingsStore.restoreFromPreferencesSync(pref, serverId);
+    if (normalizedCardFreq.length > 0) {
+      await AppSettingsStore.putActiveValue(context, pref, AppSettingsKeys.SERVICE_CARD_UPDATE_FREQUENCY, normalizedCardFreq);
+      await AppSettingsStore.flush(pref);
+    }
+  }
+
+  static restoreToAppStorageSync(context: common.Context): void {
+    const pref = AppSettingsStore.getPreferencesSync(context);
+    const serverId = AppSettingsStore.activeServerId(context);
+    const normalizedCardFreq = AppSettingsStore.restoreFromPreferencesSync(pref, serverId);
+    if (normalizedCardFreq.length > 0) {
+      AppSettingsStore.putActiveValue(context, pref, AppSettingsKeys.SERVICE_CARD_UPDATE_FREQUENCY, normalizedCardFreq)
+        .then((): Promise<void> => AppSettingsStore.flush(pref))
+        .catch((): void => {});
+    }
+  }
+
+  private static restoreFromPreferencesSync(pref: preferences.Preferences, serverId: string): string {
     AppSettingsStore.setAppStorage<string>(
       'serverNameOverride',
-      AppSettingsValueCodec.stringField(await AppSettingsStore.getValue(pref, serverId, AppSettingsKeys.SERVER_NAME_OVERRIDE, ''))
+      AppSettingsValueCodec.stringField(AppSettingsStore.getValueSync(pref, serverId, AppSettingsKeys.SERVER_NAME_OVERRIDE, ''))
+    );
+    AppSettingsStore.setAppStorage<string>(
+      'haServerVersion',
+      AppSettingsValueCodec.stringField(AppSettingsStore.getValueSync(pref, serverId, AppSettingsKeys.SERVER_HA_VERSION, ''))
     );
     AppSettingsStore.setAppStorage<string>(
       'serverExternalUrl',
-      AppSettingsValueCodec.stringField(await AppSettingsStore.getValue(pref, serverId, AppSettingsKeys.SERVER_EXTERNAL_URL, ''))
+      AppSettingsValueCodec.stringField(AppSettingsStore.getValueSync(pref, serverId, AppSettingsKeys.SERVER_EXTERNAL_URL, ''))
     );
     AppSettingsStore.setAppStorage<string>(
       'serverInternalUrl',
-      AppSettingsValueCodec.stringField(await AppSettingsStore.getValue(pref, serverId, AppSettingsKeys.SERVER_INTERNAL_URL, ''))
+      AppSettingsValueCodec.stringField(AppSettingsStore.getValueSync(pref, serverId, AppSettingsKeys.SERVER_INTERNAL_URL, ''))
     );
     AppSettingsStore.setAppStorage<string>(
       'secureConnectionChoice',
-      AppSettingsStore.normalizeSecureConnectionChoice(await AppSettingsStore.getValue(pref, serverId, AppSettingsKeys.SECURE_CONNECTION_CHOICE, ''))
+      AppSettingsStore.normalizeSecureConnectionChoice(AppSettingsStore.getValueSync(pref, serverId, AppSettingsKeys.SECURE_CONNECTION_CHOICE, ''))
     );
     AppSettingsStore.setAppStorage<string>(
       'homeNetworkName',
-      AppSettingsValueCodec.stringField(await AppSettingsStore.getValue(pref, serverId, AppSettingsKeys.HOME_NETWORK_NAME, ''))
+      AppSettingsValueCodec.stringField(AppSettingsStore.getValueSync(pref, serverId, AppSettingsKeys.HOME_NETWORK_NAME, ''))
     );
     AppSettingsStore.setAppStorage<boolean>(
       'trustServer',
-      AppSettingsValueCodec.booleanField(await AppSettingsStore.getValue(pref, serverId, AppSettingsKeys.TRUST_SERVER, false))
+      AppSettingsValueCodec.booleanField(AppSettingsStore.getValueSync(pref, serverId, AppSettingsKeys.TRUST_SERVER, false))
     );
     AppSettingsStore.setAppStorage<boolean>(
       'appLockEnabled',
-      AppSettingsValueCodec.booleanField(await AppSettingsStore.getValue(pref, serverId, AppSettingsKeys.APP_LOCK_ENABLED, false))
+      AppSettingsValueCodec.booleanField(AppSettingsStore.getValueSync(pref, serverId, AppSettingsKeys.APP_LOCK_ENABLED, false))
     );
     AppSettingsStore.setAppStorage<boolean>(
       'appLockHomeBypass',
-      AppSettingsValueCodec.booleanField(await AppSettingsStore.getValue(pref, serverId, AppSettingsKeys.APP_LOCK_HOME_BYPASS, false))
+      AppSettingsValueCodec.booleanField(AppSettingsStore.getValueSync(pref, serverId, AppSettingsKeys.APP_LOCK_HOME_BYPASS, false))
     );
     AppSettingsStore.setAppStorage<string>(
       'sessionTimeout',
-      AppSettingsValueCodec.stringField(await AppSettingsStore.getValue(pref, serverId, AppSettingsKeys.SESSION_TIMEOUT, '0'))
+      AppSettingsValueCodec.stringField(AppSettingsStore.getValueSync(pref, serverId, AppSettingsKeys.SESSION_TIMEOUT, '0'))
     );
-    const websocketMode = AppSettingsStore.normalizeWebsocketMode(await AppSettingsStore.getValue(pref, serverId, AppSettingsKeys.WEBSOCKET_MODE, 'system'));
+    const websocketMode = AppSettingsStore.normalizeWebsocketMode(AppSettingsStore.getValueSync(pref, serverId, AppSettingsKeys.WEBSOCKET_MODE, 'system'));
     AppSettingsStore.setAppStorage<string>('websocketMode', websocketMode);
     AppSettingsStore.setAppStorage<boolean>(
       'sensorBatterySOCEnabled',
-      AppSettingsValueCodec.booleanField(await AppSettingsStore.getValue(pref, serverId, AppSettingsKeys.SENSOR_BATTERY_SOC, false))
+      AppSettingsValueCodec.booleanField(AppSettingsStore.getValueSync(pref, serverId, AppSettingsKeys.SENSOR_BATTERY_SOC, false))
     );
     AppSettingsStore.setAppStorage<boolean>(
       'sensorChargingStatusEnabled',
-      AppSettingsValueCodec.booleanField(await AppSettingsStore.getValue(pref, serverId, AppSettingsKeys.SENSOR_CHARGING_STATUS, false))
+      AppSettingsValueCodec.booleanField(AppSettingsStore.getValueSync(pref, serverId, AppSettingsKeys.SENSOR_CHARGING_STATUS, false))
     );
     AppSettingsStore.setAppStorage<boolean>(
       'sensorPluggedTypeEnabled',
-      AppSettingsValueCodec.booleanField(await AppSettingsStore.getValue(pref, serverId, AppSettingsKeys.SENSOR_PLUGGED_TYPE, false))
+      AppSettingsValueCodec.booleanField(AppSettingsStore.getValueSync(pref, serverId, AppSettingsKeys.SENSOR_PLUGGED_TYPE, false))
     );
     AppSettingsStore.setAppStorage<boolean>(
       'sensorBearerTypesEnabled',
-      AppSettingsValueCodec.booleanField(await AppSettingsStore.getValue(pref, serverId, AppSettingsKeys.SENSOR_BEARER_TYPES, false))
+      AppSettingsValueCodec.booleanField(AppSettingsStore.getValueSync(pref, serverId, AppSettingsKeys.SENSOR_BEARER_TYPES, false))
     );
     AppSettingsStore.setAppStorage<boolean>(
       'sensorLastUpdateTriggerEnabled',
-      AppSettingsValueCodec.booleanField(await AppSettingsStore.getValue(pref, serverId, AppSettingsKeys.SENSOR_LAST_UPDATE_TRIGGER, false))
+      AppSettingsValueCodec.booleanField(AppSettingsStore.getValueSync(pref, serverId, AppSettingsKeys.SENSOR_LAST_UPDATE_TRIGGER, false))
     );
     AppSettingsStore.setAppStorage<boolean>(
       'sensorLocationEnabled',
-      AppSettingsValueCodec.booleanField(await AppSettingsStore.getValue(pref, serverId, AppSettingsKeys.SENSOR_LOCATION_BACKGROUND, false))
+      AppSettingsValueCodec.booleanField(AppSettingsStore.getValueSync(pref, serverId, AppSettingsKeys.SENSOR_LOCATION_BACKGROUND, false))
     );
     AppSettingsStore.setAppStorage<boolean>(
       'sensorZoneBackgroundEnabled',
-      AppSettingsValueCodec.booleanField(await AppSettingsStore.getValue(pref, serverId, AppSettingsKeys.SENSOR_ZONE_BACKGROUND, false))
+      AppSettingsValueCodec.booleanField(AppSettingsStore.getValueSync(pref, serverId, AppSettingsKeys.SENSOR_ZONE_BACKGROUND, false))
     );
     AppSettingsStore.setAppStorage<boolean>(
       'sensorAccurateLocationEnabled',
-      AppSettingsValueCodec.booleanField(await AppSettingsStore.getValue(pref, serverId, AppSettingsKeys.SENSOR_ACCURATE_LOCATION, false))
+      AppSettingsValueCodec.booleanField(AppSettingsStore.getValueSync(pref, serverId, AppSettingsKeys.SENSOR_ACCURATE_LOCATION, false))
     );
     AppSettingsStore.setAppStorage<string>(
       'sensorDirectEnabledJson',
       HarmonySensorService.directSensorIdsToJson(
         HarmonySensorService.directSensorIdsFromJson(
-          AppSettingsValueCodec.stringField(await AppSettingsStore.getValue(pref, serverId, AppSettingsKeys.SENSOR_DIRECT_ENABLED_JSON, '[]'))
+          AppSettingsValueCodec.stringField(AppSettingsStore.getValueSync(pref, serverId, AppSettingsKeys.SENSOR_DIRECT_ENABLED_JSON, '[]'))
         )
       )
     );
     AppSettingsStore.setAppStorage<string>(
       'locationHistoryJson',
-      AppSettingsValueCodec.stringField(await AppSettingsStore.getValue(pref, serverId, AppSettingsKeys.LOCATION_HISTORY_JSON, '[]'))
+      AppSettingsValueCodec.stringField(AppSettingsStore.getValueSync(pref, serverId, AppSettingsKeys.LOCATION_HISTORY_JSON, '[]'))
     );
     AppSettingsStore.setAppStorage<string>(
       'locationSentMode',
-      AppSettingsStore.normalizeLocationSentMode(await AppSettingsStore.getValue(pref, serverId, AppSettingsKeys.LOCATION_SENT_MODE, 'never'))
+      AppSettingsStore.normalizeLocationSentMode(AppSettingsStore.getValueSync(pref, serverId, AppSettingsKeys.LOCATION_SENT_MODE, 'never'))
     );
     AppSettingsStore.setAppStorage<string>(
       'locationDiagnosticsJson',
-      AppSettingsValueCodec.stringField(await AppSettingsStore.getValue(pref, serverId, AppSettingsKeys.LOCATION_DIAGNOSTICS_JSON, ''))
+      AppSettingsValueCodec.stringField(AppSettingsStore.getValueSync(pref, serverId, AppSettingsKeys.LOCATION_DIAGNOSTICS_JSON, ''))
     );
     AppSettingsStore.setAppStorage<string>(
       'locationGeofenceStatus',
-      AppSettingsValueCodec.stringField(await AppSettingsStore.getValue(pref, serverId, AppSettingsKeys.LOCATION_GEOFENCE_STATUS, 'not_started'))
+      AppSettingsValueCodec.stringField(AppSettingsStore.getValueSync(pref, serverId, AppSettingsKeys.LOCATION_GEOFENCE_STATUS, 'not_started'))
     );
     AppSettingsStore.setAppStorage<number>(
       'sensorDefaultMigrationVersion',
-      AppSettingsValueCodec.numberField(await AppSettingsStore.getValue(pref, serverId, AppSettingsKeys.SENSOR_DEFAULT_MIGRATION_VERSION, 4), 4)
+      AppSettingsValueCodec.numberField(AppSettingsStore.getValueSync(pref, serverId, AppSettingsKeys.SENSOR_DEFAULT_MIGRATION_VERSION, 4), 4)
     );
     AppSettingsStore.setAppStorage<string>(
       'sensorUpdateFrequency',
       AppSettingsStore.normalizeSensorUpdateFrequency(
-        AppSettingsValueCodec.stringField(await AppSettingsStore.getValue(pref, serverId, AppSettingsKeys.SENSOR_UPDATE_FREQUENCY, SensorUpdateFrequency.NORMAL))
+        AppSettingsValueCodec.stringField(AppSettingsStore.getValueSync(pref, serverId, AppSettingsKeys.SENSOR_UPDATE_FREQUENCY, SensorUpdateFrequency.NORMAL))
       )
     );
     AppSettingsStore.setAppStorage<boolean>(
       'fullScreenEnabled',
-      AppSettingsValueCodec.booleanField(await AppSettingsStore.getValue(pref, serverId, AppSettingsKeys.FULL_SCREEN_ENABLED, false))
+      AppSettingsValueCodec.booleanField(AppSettingsStore.getValueSync(pref, serverId, AppSettingsKeys.FULL_SCREEN_ENABLED, false))
     );
     AppSettingsStore.setAppStorage<string>(
       'screenOrientation',
-      AppSettingsValueCodec.stringField(await AppSettingsStore.getValue(pref, serverId, AppSettingsKeys.SCREEN_ORIENTATION, 'system'))
+      AppSettingsValueCodec.stringField(AppSettingsStore.getValueSync(pref, serverId, AppSettingsKeys.SCREEN_ORIENTATION, 'system'))
     );
     AppSettingsStore.setAppStorage<boolean>(
       'keepScreenOnEnabled',
-      AppSettingsValueCodec.booleanField(await AppSettingsStore.getValue(pref, serverId, AppSettingsKeys.KEEP_SCREEN_ON_ENABLED, false))
+      AppSettingsValueCodec.booleanField(AppSettingsStore.getValueSync(pref, serverId, AppSettingsKeys.KEEP_SCREEN_ON_ENABLED, false))
     );
     AppSettingsStore.setAppStorage<string>(
       'pageZoomLevel',
-      AppSettingsValueCodec.stringField(await AppSettingsStore.getValue(pref, serverId, AppSettingsKeys.PAGE_ZOOM_LEVEL, '100'))
+      AppSettingsValueCodec.stringField(AppSettingsStore.getValueSync(pref, serverId, AppSettingsKeys.PAGE_ZOOM_LEVEL, '100'))
     );
     AppSettingsStore.setAppStorage<boolean>(
       'pinchToZoomEnabled',
-      AppSettingsValueCodec.booleanField(await AppSettingsStore.getValue(pref, serverId, AppSettingsKeys.PINCH_TO_ZOOM_ENABLED, false))
+      AppSettingsValueCodec.booleanField(AppSettingsStore.getValueSync(pref, serverId, AppSettingsKeys.PINCH_TO_ZOOM_ENABLED, false))
     );
     AppSettingsStore.setAppStorage<boolean>(
       'autoPlayVideoEnabled',
-      AppSettingsValueCodec.booleanField(await AppSettingsStore.getValue(pref, serverId, AppSettingsKeys.AUTO_PLAY_VIDEO_ENABLED, false))
+      AppSettingsValueCodec.booleanField(AppSettingsStore.getValueSync(pref, serverId, AppSettingsKeys.AUTO_PLAY_VIDEO_ENABLED, false))
     );
     AppSettingsStore.setAppStorage<boolean>(
       'alwaysShowFirstViewOnAppStartEnabled',
-      AppSettingsValueCodec.booleanField(await AppSettingsStore.getValue(pref, serverId, AppSettingsKeys.ALWAYS_SHOW_FIRST_VIEW, false))
+      AppSettingsValueCodec.booleanField(AppSettingsStore.getValueSync(pref, serverId, AppSettingsKeys.ALWAYS_SHOW_FIRST_VIEW, false))
     );
     AppSettingsStore.setAppStorage<string>(
       'appLanguage',
-      AppSettingsValueCodec.stringField(await AppSettingsStore.getValue(pref, serverId, AppSettingsKeys.APP_LANGUAGE, 'default'))
+      AppSettingsValueCodec.stringField(AppSettingsStore.getValueSync(pref, serverId, AppSettingsKeys.APP_LANGUAGE, 'default'))
     );
     AppSettingsStore.setAppStorage<string>(
       'appTheme',
-      AppSettingsValueCodec.stringField(await AppSettingsStore.getValue(pref, serverId, AppSettingsKeys.APP_THEME, 'system'))
+      AppSettingsValueCodec.stringField(AppSettingsStore.getValueSync(pref, serverId, AppSettingsKeys.APP_THEME, 'system'))
     );
-    const storedServiceCardUpdateFrequency = await AppSettingsStore.getValue(pref, serverId, AppSettingsKeys.SERVICE_CARD_UPDATE_FREQUENCY, 'default');
+    const storedServiceCardUpdateFrequency = AppSettingsStore.getValueSync(pref, serverId, AppSettingsKeys.SERVICE_CARD_UPDATE_FREQUENCY, 'default');
     const serviceCardUpdateFrequency = AppSettingsStore.normalizeServiceCardUpdateFrequency(storedServiceCardUpdateFrequency, websocketMode);
     AppSettingsStore.setAppStorage<string>('serviceCardUpdateFrequency', serviceCardUpdateFrequency);
-    if (serviceCardUpdateFrequency !== AppSettingsValueCodec.stringField(storedServiceCardUpdateFrequency)) {
-      await AppSettingsStore.putActiveValue(context, pref, AppSettingsKeys.SERVICE_CARD_UPDATE_FREQUENCY, serviceCardUpdateFrequency);
-      await AppSettingsStore.flush(pref);
-    }
     const assistWakeDetectionUserSet = AppSettingsValueCodec.booleanField(
-      await AppSettingsStore.getValue(pref, serverId, AppSettingsKeys.ASSIST_WAKE_DETECTION_USER_SET, false)
+      AppSettingsStore.getValueSync(pref, serverId, AppSettingsKeys.ASSIST_WAKE_DETECTION_USER_SET, false)
     );
     AppSettingsStore.setAppStorage<boolean>('assistWakeDetectionUserSet', assistWakeDetectionUserSet);
     AppSettingsStore.setAppStorage<boolean>(
       'assistWakeDetectionEnabled',
       assistWakeDetectionUserSet &&
-        AppSettingsValueCodec.booleanField(await AppSettingsStore.getValue(pref, serverId, AppSettingsKeys.ASSIST_WAKE_DETECTION_ENABLED, false))
+        AppSettingsValueCodec.booleanField(AppSettingsStore.getValueSync(pref, serverId, AppSettingsKeys.ASSIST_WAKE_DETECTION_ENABLED, false))
     );
     AppSettingsStore.setAppStorage<string>(
       'assistWakeWord',
-      AppSettingsStore.normalizeAssistWakeWord(await AppSettingsStore.getValue(pref, serverId, AppSettingsKeys.ASSIST_WAKE_WORD, 'wake_word_1'))
+      AppSettingsStore.normalizeAssistWakeWord(AppSettingsStore.getValueSync(pref, serverId, AppSettingsKeys.ASSIST_WAKE_WORD, 'wake_word_1'))
     );
     AppSettingsStore.setAppStorage<string>(
       'assistProbabilityCutoff',
-      AppSettingsValueCodec.stringField(await AppSettingsStore.getValue(pref, serverId, AppSettingsKeys.ASSIST_PROBABILITY_CUTOFF, ''))
+      AppSettingsValueCodec.stringField(AppSettingsStore.getValueSync(pref, serverId, AppSettingsKeys.ASSIST_PROBABILITY_CUTOFF, ''))
     );
     AppSettingsStore.setAppStorage<string>(
       'gestureSwipeLeftTwoAction',
-      AppSettingsValueCodec.stringField(await AppSettingsStore.getValue(pref, serverId, AppSettingsKeys.GESTURE_SWIPE_LEFT_TWO, 'none'))
+      AppSettingsValueCodec.stringField(AppSettingsStore.getValueSync(pref, serverId, AppSettingsKeys.GESTURE_SWIPE_LEFT_TWO, 'none'))
     );
     AppSettingsStore.setAppStorage<string>(
       'gestureSwipeLeftThreeAction',
-      AppSettingsValueCodec.stringField(await AppSettingsStore.getValue(pref, serverId, AppSettingsKeys.GESTURE_SWIPE_LEFT_THREE, 'none'))
+      AppSettingsValueCodec.stringField(AppSettingsStore.getValueSync(pref, serverId, AppSettingsKeys.GESTURE_SWIPE_LEFT_THREE, 'none'))
     );
     AppSettingsStore.setAppStorage<string>(
       'gestureSwipeRightTwoAction',
-      AppSettingsValueCodec.stringField(await AppSettingsStore.getValue(pref, serverId, AppSettingsKeys.GESTURE_SWIPE_RIGHT_TWO, 'none'))
+      AppSettingsValueCodec.stringField(AppSettingsStore.getValueSync(pref, serverId, AppSettingsKeys.GESTURE_SWIPE_RIGHT_TWO, 'none'))
     );
     AppSettingsStore.setAppStorage<string>(
       'gestureSwipeRightThreeAction',
-      AppSettingsValueCodec.stringField(await AppSettingsStore.getValue(pref, serverId, AppSettingsKeys.GESTURE_SWIPE_RIGHT_THREE, 'none'))
+      AppSettingsValueCodec.stringField(AppSettingsStore.getValueSync(pref, serverId, AppSettingsKeys.GESTURE_SWIPE_RIGHT_THREE, 'none'))
     );
     AppSettingsStore.setAppStorage<string>(
       'gestureSwipeUpTwoAction',
-      AppSettingsValueCodec.stringField(await AppSettingsStore.getValue(pref, serverId, AppSettingsKeys.GESTURE_SWIPE_UP_TWO, 'none'))
+      AppSettingsValueCodec.stringField(AppSettingsStore.getValueSync(pref, serverId, AppSettingsKeys.GESTURE_SWIPE_UP_TWO, 'none'))
     );
     AppSettingsStore.setAppStorage<string>(
       'gestureSwipeUpThreeAction',
-      AppSettingsValueCodec.stringField(await AppSettingsStore.getValue(pref, serverId, AppSettingsKeys.GESTURE_SWIPE_UP_THREE, 'none'))
+      AppSettingsValueCodec.stringField(AppSettingsStore.getValueSync(pref, serverId, AppSettingsKeys.GESTURE_SWIPE_UP_THREE, 'none'))
     );
     AppSettingsStore.setAppStorage<string>(
       'gestureSwipeDownTwoAction',
-      AppSettingsValueCodec.stringField(await AppSettingsStore.getValue(pref, serverId, AppSettingsKeys.GESTURE_SWIPE_DOWN_TWO, 'none'))
+      AppSettingsValueCodec.stringField(AppSettingsStore.getValueSync(pref, serverId, AppSettingsKeys.GESTURE_SWIPE_DOWN_TWO, 'none'))
     );
     AppSettingsStore.setAppStorage<string>(
       'gestureSwipeDownThreeAction',
-      AppSettingsValueCodec.stringField(await AppSettingsStore.getValue(pref, serverId, AppSettingsKeys.GESTURE_SWIPE_DOWN_THREE, 'none'))
+      AppSettingsValueCodec.stringField(AppSettingsStore.getValueSync(pref, serverId, AppSettingsKeys.GESTURE_SWIPE_DOWN_THREE, 'none'))
     );
+    return serviceCardUpdateFrequency !== AppSettingsValueCodec.stringField(storedServiceCardUpdateFrequency)
+      ? serviceCardUpdateFrequency
+      : '';
   }
 
   static async removeServerSettings(context: common.Context, serverId: string): Promise<void> {
@@ -538,6 +598,30 @@ export class AppSettingsStore {
       return await preferences.getPreferences(context, AppSettingsKeys.PREFERENCES_NAME);
     } catch (error) {
       throw AppSettingsStore.errorFrom(error);
+    }
+  }
+
+  private static getPreferencesSync(context: common.Context): preferences.Preferences {
+    try {
+      return preferences.getPreferencesSync(context, { name: AppSettingsKeys.PREFERENCES_NAME });
+    } catch (error) {
+      throw AppSettingsStore.errorFrom(error);
+    }
+  }
+
+  private static getValueSync(
+    pref: preferences.Preferences,
+    serverId: string,
+    key: string,
+    defaultValue: preferences.ValueType
+  ): preferences.ValueType {
+    try {
+      if (serverId.length === 0) {
+        return pref.getSync(key, defaultValue);
+      }
+      return pref.getSync(AppSettingsStore.valueKey(serverId, key), defaultValue);
+    } catch (_) {
+      return defaultValue;
     }
   }
 

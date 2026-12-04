@@ -8,6 +8,7 @@ export const ZH_CN: Map<string, string> = new Map<string, string>([
   ['app_lock_auth_enable_title', '启用应用锁'],
   ['auth_no_local_authenticator', '此设备没有可用的锁屏凭据或生物认证。'],
   ['app_ready', '准备就绪'],
+  ['loading_screen_project_from', '项目来自'],
   ['app_signed_out', '已退出登录'],
   ['app_config_fetch_exception', '获取配置异常: {error}'],
   ['auth_enter_server_first', '请先输入或选择服务器地址'],

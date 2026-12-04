@@ -17,6 +17,15 @@ export class AppStorageDefaults {
     AppStorage.setOrCreate<string>('haRemoteUiUrl', AppStorage.get<string>('haRemoteUiUrl') ?? '');
     AppStorage.setOrCreate<string>('haMobileAppDeviceId', AppStorage.get<string>('haMobileAppDeviceId') ?? '');
     AppStorage.setOrCreate<string>('serverNameOverride', AppStorage.get<string>('serverNameOverride') ?? '');
+    AppStorage.setOrCreate<string>('haServerVersion', AppStorage.get<string>('haServerVersion') ?? '');
+    AppStorage.setOrCreate<boolean>('startupSettingsRestored', AppStorage.get<boolean>('startupSettingsRestored') ?? false);
+    AppStorage.setOrCreate<string>('startupHomeWifiSsidsJson', AppStorage.get<string>('startupHomeWifiSsidsJson') ?? '[]');
+    AppStorage.setOrCreate<boolean>('startupPrioritizeInternal', AppStorage.get<boolean>('startupPrioritizeInternal') ?? false);
+    AppStorage.setOrCreate<string>('startupDashboardUrl', AppStorage.get<string>('startupDashboardUrl') ?? '');
+    AppStorage.setOrCreate<boolean>('startupDashboardInsecureBlocked', AppStorage.get<boolean>('startupDashboardInsecureBlocked') ?? false);
+    AppStorage.setOrCreate<boolean>('startupDashboardMissingHomeSetup', AppStorage.get<boolean>('startupDashboardMissingHomeSetup') ?? false);
+    AppStorage.setOrCreate<string>('startupDashboardBlockedReason', AppStorage.get<string>('startupDashboardBlockedReason') ?? '');
+    AppStorage.setOrCreate<boolean>('startupAppLocked', AppStorage.get<boolean>('startupAppLocked') ?? false);
     AppStorage.setOrCreate<string>('serverExternalUrl', AppStorage.get<string>('serverExternalUrl') ?? '');
     AppStorage.setOrCreate<string>('serverInternalUrl', AppStorage.get<string>('serverInternalUrl') ?? '');
     AppStorage.setOrCreate<string>('secureConnectionChoice', AppStorage.get<string>('secureConnectionChoice') ?? '');
