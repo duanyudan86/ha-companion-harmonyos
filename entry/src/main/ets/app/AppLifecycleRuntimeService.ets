@@ -61,10 +61,32 @@ export class AppLifecycleRuntimeService {
     AppLifecycleRuntimeService.setAppActive(true);
     Localization.setAppLanguage(state.appLanguage);
     callbacks.initializeDeviceName();
-    callbacks.syncCardServerConnection();
-    callbacks.ensureMobileAppRegistration('app_opened');
     callbacks.applySensorDefaultMigration();
     callbacks.applyThemePreferences();
+    callbacks.registerBackDispatcher((): boolean => {
+      return callbacks.handleBackNavigation();
+    });
+
+    const restoredDashboardUrl = UrlService.buildDashboardUrl(UrlService.normalizeBaseUrl(state.haBaseUrl));
+    state.appLocked = callbacks.shouldLockApp();
+    const restoreDecision: StartupRestoreDecision = AppStartupCoordinator.restoreOnAppear({
+      baseUrl: state.haBaseUrl,
+      accessToken: state.haAccessToken,
+      appLocked: state.appLocked,
+      dashboardUrl: restoredDashboardUrl
+    });
+    if (restoreDecision.shouldRestoreDashboard && state.step === AppRoute.WELCOME) {
+      AppLifecycleRuntimeService.applyRestoreDecision(state, restoreDecision);
+    } else if (restoreDecision.shouldRestoreDashboard) {
+      if (state.step === AppRoute.DASHBOARD && state.dashboardUrl.trim().length === 0) {
+        AppLifecycleRuntimeService.initializeDashboardUrl(state, restoreDecision);
+      }
+    }
+  }
+
+  static startDeferredServices(state: AppLifecycleRuntimeState, callbacks: AppLifecycleRuntimeCallbacks): void {
+    callbacks.syncCardServerConnection();
+    callbacks.ensureMobileAppRegistration('app_opened');
     callbacks.subscribeBatteryEvents((): void => {
       callbacks.syncPublicSensors('battery_event');
     });
@@ -81,32 +103,14 @@ export class AppLifecycleRuntimeService {
     callbacks.refreshPeriodicSensorTimer();
     callbacks.startLocationSensorsIfNeeded();
     callbacks.refreshLocationZones(false);
-    callbacks.registerBackDispatcher((): boolean => {
-      return callbacks.handleBackNavigation();
-    });
-    callbacks.prewarmDiscovery();
-
-    const restoredDashboardUrl = UrlService.buildDashboardUrl(UrlService.normalizeBaseUrl(state.haBaseUrl));
-    state.appLocked = callbacks.shouldLockApp();
-    const restoreDecision: StartupRestoreDecision = AppStartupCoordinator.restoreOnAppear({
-      baseUrl: state.haBaseUrl,
-      accessToken: state.haAccessToken,
-      appLocked: state.appLocked,
-      dashboardUrl: restoredDashboardUrl
-    });
-    if (restoreDecision.shouldRestoreDashboard && state.step === AppRoute.WELCOME) {
-      AppLifecycleRuntimeService.applyRestoreDecision(state, restoreDecision);
-      callbacks.fetchHaConfig().catch((e: Error | string | number | boolean | Object | ArrayBuffer) => {
-        state.message = Localization.format('app_config_fetch_exception', 'error', callbacks.stringifyError(e));
-      });
-    } else if (restoreDecision.shouldRestoreDashboard) {
-      if (state.step === AppRoute.DASHBOARD && state.dashboardUrl.trim().length === 0) {
-        AppLifecycleRuntimeService.initializeDashboardUrl(state, restoreDecision);
-      }
-      callbacks.fetchHaConfig().catch((e: Error | string | number | boolean | Object | ArrayBuffer) => {
-        state.message = Localization.format('app_config_fetch_exception', 'error', callbacks.stringifyError(e));
-      });
+    const hasLogin = state.haBaseUrl.trim().length > 0 && state.haAccessToken.trim().length > 0;
+    if (!hasLogin) {
+      callbacks.prewarmDiscovery();
+      return;
     }
+    callbacks.fetchHaConfig().catch((e: Error | string | number | boolean | Object | ArrayBuffer) => {
+      state.message = Localization.format('app_config_fetch_exception', 'error', callbacks.stringifyError(e));
+    });
   }
 
   static aboutToDisappear(callbacks: AppLifecycleRuntimeCallbacks): void {
@@ -122,7 +126,10 @@ export class AppLifecycleRuntimeService {
     callbacks.applyThemePreferences();
     callbacks.syncCardServerConnection();
     callbacks.ensureMobileAppRegistration('app_foreground');
-    callbacks.prewarmDiscovery();
+    const hasLogin = state.haBaseUrl.trim().length > 0 && state.haAccessToken.trim().length > 0;
+    if (!hasLogin) {
+      callbacks.prewarmDiscovery();
+    }
     callbacks.reconcileBackgroundLocationPermission();
     callbacks.refreshCurrentLocationForDiagnostics('app_foreground');
     callbacks.refreshHomeNetworkStatus(false);

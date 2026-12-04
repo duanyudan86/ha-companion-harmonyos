@@ -12,6 +12,7 @@ export interface AppWebRuntimeSnapshot {
   dashboardMissingHomeSetup: boolean;
   dashboardBlockedReason: string;
   dashboardConnectionErrorVisible: boolean;
+  dashboardLoadingVisible: boolean;
   dashboardAuthProvided: boolean;
   pageZoomLevel: string;
   pinchToZoomEnabled: boolean;

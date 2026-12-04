@@ -199,6 +199,7 @@ const EMPTY_WEB_SNAPSHOT: AppWebRuntimeSnapshot = {
   dashboardMissingHomeSetup: false,
   dashboardBlockedReason: '',
   dashboardConnectionErrorVisible: false,
+  dashboardLoadingVisible: false,
   dashboardAuthProvided: false,
   pageZoomLevel: '100',
   pinchToZoomEnabled: false,

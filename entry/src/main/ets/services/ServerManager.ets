@@ -28,6 +28,15 @@ export class ServerManager {
     return info;
   }
 
+  static restoreActiveToAppStorageSync(context: common.Context): boolean {
+    const info = ServerManager.getActiveServerInfoSync(context);
+    if (!StorageService.hasCredentials(info)) {
+      return false;
+    }
+    ServerManager.applyActiveToAppStorage(info);
+    return true;
+  }
+
   static async listServers(context: common.Context): Promise<ManagedServer[]> {
     const runtime = await ServerInstanceStore.loadRuntime(context);
     const records = await ServerManager.deduplicateServersByBaseUrl(context, await ServerInstanceStore.list(context), runtime);

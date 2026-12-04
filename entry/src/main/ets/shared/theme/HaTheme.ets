@@ -2,6 +2,8 @@ import { HaColors } from '../constants/HaStyle';
 
 export class HaTheme {
   static readonly DARK_BACKGROUND: string = '#111111';
+  static readonly DARK_LAUNCH_BACKGROUND: string = '#202020';
+  static readonly TEXT_DISABLED: string = '#989898';
   static readonly DARK_SURFACE: string = '#1C1C1C';
   static readonly DARK_SURFACE_MUTED: string = '#1B1B1B';
   static readonly DARK_SURFACE_STRONG: string = '#202124';
@@ -16,6 +18,10 @@ export class HaTheme {
 
   static background(isDark: boolean): string {
     return isDark ? HaTheme.DARK_BACKGROUND : '#FFFFFF';
+  }
+
+  static launchBackground(isDark: boolean): string {
+    return isDark ? HaTheme.DARK_LAUNCH_BACKGROUND : '#FFFFFF';
   }
 
   static groupedBackground(isDark: boolean): string {

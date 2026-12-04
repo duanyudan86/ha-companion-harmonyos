@@ -21,6 +21,8 @@ export struct DashboardPage {
   loadedDashboardUrl: string = '';
   @Prop @Watch('onDashboardActiveChanged')
   isActiveDashboard: boolean = false;
+  @Prop @Watch('onDashboardLoadingVisibleChanged')
+  dashboardLoadingVisible: boolean = false;
   @Prop
   dashboardAuthProvided: boolean = false;
   @Prop
@@ -67,8 +69,8 @@ export struct DashboardPage {
     };
   };
   private controllerAttached: boolean = false;
+  private initialMountedUrl: string = '';
   private resumeReloadGuardExpiresAt: number = 0;
-  private clearedAuthStorageOrigin: string = '';
   private dashboardWindow: window.Window | undefined = undefined;
   private avoidAreaChangeCallback: ((data: window.AvoidAreaOptions) => void) | undefined = undefined;
   private isDashboardVisible: boolean = false;
@@ -92,8 +94,8 @@ export struct DashboardPage {
     } catch (_) {
     }
     this.currentDashboardUrl = this.dashboardUrl;
+    this.initialMountedUrl = this.dashboardUrl.trim();
     this.dashboardTopChromeDark = this.isDarkTheme;
-    this.clearStoredAuthForDashboardOrigin();
     this.attachSystemAvoidAreaListener();
     this.refreshDashboardSystemBars();
   }
@@ -123,6 +125,29 @@ export struct DashboardPage {
     }
     this.dashboardTopChromeDark = this.isDarkTheme;
     this.refreshDashboardSystemBars();
+  }
+
+  private onDashboardLoadingVisibleChanged(): void {
+    if (!this.isDashboardVisible) {
+      return;
+    }
+    this.refreshDashboardSystemBars();
+    if (!this.dashboardLoadingVisible) {
+      this.scheduleDashboardNotice();
+      setTimeout((): void => {
+        if (!this.isDashboardVisible || this.dashboardLoadingVisible || !this.controllerAttached) {
+          return;
+        }
+        try {
+          this.controller.runJavaScript(
+            '(function(){if(typeof window.__haCompanionRemoveLaunchHideStyle==="function"){window.__haCompanionRemoveLaunchHideStyle();}})();'
+          ).catch((): void => {});
+        } catch (_) {
+        }
+      }, 450);
+    } else {
+      this.cancelDashboardNotice();
+    }
   }
 
   private onDashboardActiveChanged(): void {
@@ -155,7 +180,8 @@ export struct DashboardPage {
 
   private scheduleDashboardNotice(): void {
     if (!this.isDashboardVisible || !this.isActiveDashboard || !this.dashboardPageReady ||
-      !this.dashboardNoticeStateLoaded || this.dashboardNoticeAcknowledged || this.dashboardNoticeVisible) {
+      this.dashboardLoadingVisible || !this.dashboardNoticeStateLoaded ||
+      this.dashboardNoticeAcknowledged || this.dashboardNoticeVisible) {
       return;
     }
     const token = this.dashboardNoticeToken + 1;
@@ -235,18 +261,6 @@ export struct DashboardPage {
     }
     const pathStart = url.indexOf('/', schemeEnd + 3);
     return (pathStart < 0 ? url : url.substring(0, pathStart)).toLowerCase();
-  }
-
-  private clearStoredAuthForDashboardOrigin(): void {
-    const origin = this.originOf(this.dashboardUrl);
-    if (origin.length === 0 || origin === this.clearedAuthStorageOrigin) {
-      return;
-    }
-    try {
-      web_webview.WebStorage.deleteOrigin(origin);
-      this.clearedAuthStorageOrigin = origin;
-    } catch (_) {
-    }
   }
 
   private shouldSuppressResumeReload(url: string, isMainFrame: boolean, method: string, userGesture: boolean): boolean {
@@ -427,22 +441,36 @@ export struct DashboardPage {
       });
   }
 
+  private applyDashboardSystemBarsToWindow(mainWindow: window.Window): void {
+    if (!this.isDashboardVisible || !this.isActiveDashboard) {
+      return;
+    }
+    const useLightIcon = this.dashboardLoadingVisible
+      ? this.isDarkTheme
+      : (this.shouldExpandTopSafeArea() ? this.dashboardTopChromeDark : this.isDarkTheme);
+    mainWindow.setWindowSystemBarProperties({
+      statusBarColor: '#00000000',
+      navigationBarColor: '#00000000',
+      statusBarContentColor: useLightIcon ? '#F5F7F8' : '#172126',
+      navigationBarContentColor: this.isDarkTheme ? '#F5F7F8' : '#172126',
+      isStatusBarLightIcon: useLightIcon,
+      isNavigationBarLightIcon: this.isDarkTheme
+    }).catch((): void => {});
+  }
+
   private applyDashboardSystemBars(): void {
+    if (this.dashboardWindow) {
+      this.applyDashboardSystemBarsToWindow(this.dashboardWindow);
+      return;
+    }
     const appContext = this.getUIContext().getHostContext() as common.Context;
     window.getLastWindow(appContext)
       .then((mainWindow: window.Window): void => {
-        if (!this.isDashboardVisible || !this.isActiveDashboard) {
+        if (!this.isDashboardVisible) {
           return;
         }
-        const useLightIcon = this.shouldExpandTopSafeArea() ? this.dashboardTopChromeDark : this.isDarkTheme;
-        mainWindow.setWindowSystemBarProperties({
-          statusBarColor: '#00000000',
-          navigationBarColor: '#00000000',
-          statusBarContentColor: useLightIcon ? '#F5F7F8' : '#172126',
-          navigationBarContentColor: this.isDarkTheme ? '#F5F7F8' : '#172126',
-          isStatusBarLightIcon: useLightIcon,
-          isNavigationBarLightIcon: this.isDarkTheme
-        }).catch((): void => {});
+        this.dashboardWindow = mainWindow;
+        this.applyDashboardSystemBarsToWindow(mainWindow);
       })
       .catch((): void => {});
   }
@@ -458,13 +486,14 @@ export struct DashboardPage {
     const appContext = this.getUIContext().getHostContext() as common.Context;
     window.getLastWindow(appContext)
       .then((mainWindow: window.Window): void => {
+        const iconColor = this.isDarkTheme ? '#F5F7F8' : '#172126';
         mainWindow.setWindowSystemBarProperties({
           statusBarColor: '#00000000',
           navigationBarColor: '#00000000',
-          statusBarContentColor: '#172126',
-          navigationBarContentColor: '#172126',
-          isStatusBarLightIcon: false,
-          isNavigationBarLightIcon: false
+          statusBarContentColor: iconColor,
+          navigationBarContentColor: iconColor,
+          isStatusBarLightIcon: this.isDarkTheme,
+          isNavigationBarLightIcon: this.isDarkTheme
         }).catch((): void => {});
       })
       .catch((): void => {});
@@ -516,9 +545,99 @@ export struct DashboardPage {
       `})();`;
   }
 
+  private dashboardLaunchScreenObserverScript(): string {
+    return `(function(){` +
+      `var STYLE_ID='ha-companion-launch-screen-hide';` +
+      `var CSS='#ha-launch-screen:not(.ha-companion-allow-error){opacity:0!important;visibility:hidden!important;pointer-events:none!important;transition:none!important;}';` +
+      `function ensureHideStyle(){` +
+      `if(window.__haCompanionLaunchRendered){return;}` +
+      `if(document.getElementById(STYLE_ID)){return;}` +
+      `var parent=document.head||document.documentElement;` +
+      `if(!parent){return;}` +
+      `var st=document.createElement('style');` +
+      `st.id=STYLE_ID;` +
+      `st.textContent=CSS;` +
+      `parent.appendChild(st);` +
+      `}` +
+      `function removeHideStyle(){` +
+      `var st=document.getElementById(STYLE_ID);` +
+      `if(st&&st.parentNode){st.parentNode.removeChild(st);}` +
+      `}` +
+      `function hasErrorUi(ls){` +
+      `if(!ls){return false;}` +
+      `if(ls.classList&&(ls.classList.contains('error')||ls.classList.contains('ha-companion-allow-error'))){return true;}` +
+      `if(ls.querySelector('button,ha-button,mwc-button,a[href]')){return true;}` +
+      `return false;` +
+      `}` +
+      `function emitRendered(){` +
+      `if(window.__haCompanionLaunchRendered){return;}` +
+      `window.__haCompanionLaunchRendered=true;` +
+      `if(window.__haCompanionLaunchTimer){clearInterval(window.__haCompanionLaunchTimer);window.__haCompanionLaunchTimer=0;}` +
+      `if(window.__haCompanionLaunchObserver){try{window.__haCompanionLaunchObserver.disconnect();}catch(e){}window.__haCompanionLaunchObserver=null;}` +
+      `var ls=document.getElementById('ha-launch-screen');` +
+      `if(ls&&!hasErrorUi(ls)){ls.style.display='none';}` +
+      `var notify=function(){` +
+      `try{externalApp.externalBus(JSON.stringify({type:'harmony_frontend_rendered'}));}catch(e){}` +
+      `setTimeout(removeHideStyle,800);` +
+      `};` +
+      `if(typeof requestAnimationFrame==='function'){` +
+      `requestAnimationFrame(function(){requestAnimationFrame(notify);});` +
+      `}else{` +
+      `setTimeout(notify,32);` +
+      `}` +
+      `}` +
+      `function checkReady(){` +
+      `if(window.__haCompanionLaunchRendered){return;}` +
+      `var ls=document.getElementById('ha-launch-screen');` +
+      `if(ls&&hasErrorUi(ls)){` +
+      `ls.classList.add('ha-companion-allow-error');` +
+      `removeHideStyle();` +
+      `return;` +
+      `}` +
+      `var ha=document.querySelector('home-assistant');` +
+      `var main=ha&&ha.shadowRoot?ha.shadowRoot.querySelector('home-assistant-main'):null;` +
+      `var mainVisible=false;` +
+      `if(main){` +
+      `try{var r=main.getBoundingClientRect();mainVisible=r.width>0&&r.height>0;}catch(e){mainVisible=true;}` +
+      `}` +
+      `var lsGone=!ls||(ls.classList&&(ls.classList.contains('removing')||ls.classList.contains('fade-out')))||` +
+      `ls.style.display==='none'||ls.style.opacity==='0';` +
+      `if(mainVisible&&lsGone){emitRendered();}` +
+      `}` +
+      `window.__haCompanionRemoveLaunchHideStyle=removeHideStyle;` +
+      `if(window.__haCompanionLaunchObserverInstalled){` +
+      `if(!window.__haCompanionLaunchRendered){ensureHideStyle();checkReady();}` +
+      `return;` +
+      `}` +
+      `window.__haCompanionLaunchObserverInstalled=true;` +
+      `window.__haCompanionLaunchRendered=false;` +
+      `ensureHideStyle();` +
+      `checkReady();` +
+      `try{` +
+      `var obs=new MutationObserver(function(){ensureHideStyle();checkReady();});` +
+      `obs.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['class','style']});` +
+      `window.__haCompanionLaunchObserver=obs;` +
+      `}catch(e){}` +
+      `var attempts=0;` +
+      `window.__haCompanionLaunchTimer=setInterval(function(){` +
+      `attempts++;` +
+      `ensureHideStyle();` +
+      `checkReady();` +
+      `if(attempts>=250||window.__haCompanionLaunchRendered){` +
+      `clearInterval(window.__haCompanionLaunchTimer);` +
+      `window.__haCompanionLaunchTimer=0;` +
+      `}` +
+      `},60);` +
+      `})();`;
+  }
+
   private runDashboardStartupScript(): void {
     try {
-      this.controller.runJavaScript(this.dashboardChromeObserverScript() + this.haSafeAreaPatchScript()).catch((): void => {});
+      this.controller.runJavaScript(
+        this.dashboardLaunchScreenObserverScript() +
+        this.dashboardChromeObserverScript() +
+        this.haSafeAreaPatchScript()
+      ).catch((): void => {});
     } catch (_) {
     }
   }
@@ -582,7 +701,8 @@ export struct DashboardPage {
           .pinchSmooth(this.pinchToZoomEnabled)
           .mediaPlayGestureAccess(!this.autoPlayVideoEnabled)
           .forceDarkAccess(this.isDarkTheme)
-          .runJavaScriptOnHeadEnd([{ script: this.dashboardViewportScaleScript() +
+          .runJavaScriptOnHeadEnd([{ script: this.dashboardLaunchScreenObserverScript() +
+            this.dashboardViewportScaleScript() +
             this.dashboardChromeObserverScript() + this.haSafeAreaPatchScript(), scriptRules: ['*'] }])
           .overScrollMode(OverScrollMode.ALWAYS)
           .onPermissionRequest((event) => {
@@ -602,6 +722,10 @@ export struct DashboardPage {
           .onControllerAttached(() => {
             this.controllerAttached = true;
             this.onBridgeReady();
+            const currentTarget = this.dashboardUrl.trim();
+            if (currentTarget.length > 0 && currentTarget !== this.initialMountedUrl) {
+              this.loadDashboardUrlIfNeeded();
+            }
           })
           .onPageBegin((event) => {
             this.dashboardPageReady = false;
@@ -675,6 +799,7 @@ export struct DashboardPage {
           .width('100%')
           .height('100%')
           .layoutWeight(1)
+          .backgroundColor(HaTheme.launchBackground(this.isDarkTheme))
       } else {
         Column()
         .width('100%')

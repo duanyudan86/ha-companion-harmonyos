@@ -5,6 +5,7 @@ export interface AppWindowPreferenceInput {
   context: common.Context;
   screenOrientation: string;
   keepScreenOnEnabled: boolean;
+  dark: boolean;
 }
 
 export interface AppWindowRuntimeState {
@@ -38,7 +39,8 @@ export class AppWindowRuntimeService {
     WindowService.applyPreferences({
       context: input.context,
       screenOrientation: input.screenOrientation,
-      keepScreenOnEnabled: input.keepScreenOnEnabled
+      keepScreenOnEnabled: input.keepScreenOnEnabled,
+      dark: input.dark
     });
   }
 
@@ -49,7 +51,8 @@ export class AppWindowRuntimeService {
     return {
       context,
       screenOrientation: state.screenOrientation,
-      keepScreenOnEnabled: state.keepScreenOnEnabled
+      keepScreenOnEnabled: state.keepScreenOnEnabled,
+      dark: state.appResolvedDark
     };
   }
 
@@ -89,6 +92,7 @@ export class AppWindowRuntimeService {
   }
 
   static setApplicationColorMode(context: common.Context, appTheme: string): void {
+    AppWindowRuntimeService.lastAppliedTheme = appTheme;
     WindowService.setApplicationColorMode(context, appTheme);
   }
 }

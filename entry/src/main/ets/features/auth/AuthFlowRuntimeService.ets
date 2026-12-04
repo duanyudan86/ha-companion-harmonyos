@@ -1,3 +1,4 @@
+import web_webview from '@ohos.web.webview';
 import { AppRoute } from '../../app/AppRoute';
 import { StorageService, StoredServerInfo } from '../../services/StorageService';
 import { UrlService } from '../../services/UrlService';
@@ -56,6 +57,22 @@ export class AuthFlowRuntimeService {
     return recovered;
   }
 
+  private static clearOAuthOriginStorage(baseUrl: string): void {
+    const schemeEnd = baseUrl.indexOf('://');
+    if (schemeEnd < 0) {
+      return;
+    }
+    const pathStart = baseUrl.indexOf('/', schemeEnd + 3);
+    const origin = (pathStart < 0 ? baseUrl : baseUrl.substring(0, pathStart)).toLowerCase();
+    if (origin.length === 0) {
+      return;
+    }
+    try {
+      web_webview.WebStorage.deleteOrigin(origin);
+    } catch (_) {
+    }
+  }
+
   static async exchangeCodeForToken(
     state: AuthFlowRuntimeState,
     callbacks: AuthFlowRuntimeCallbacks,
@@ -63,6 +80,7 @@ export class AuthFlowRuntimeService {
     code: string
   ): Promise<void> {
     const tokenResult = await AuthRuntimeService.exchangeCodeForToken(baseUrl, code);
+    AuthFlowRuntimeService.clearOAuthOriginStorage(baseUrl);
     callbacks.applyServerInfo(
       StorageService.applyLogin(
         callbacks.currentServerInfo(),

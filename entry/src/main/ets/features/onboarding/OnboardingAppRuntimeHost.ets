@@ -65,6 +65,7 @@ const DEFAULT_WEB_RUNTIME_SNAPSHOT: AppWebRuntimeSnapshot = {
   dashboardMissingHomeSetup: false,
   dashboardBlockedReason: '',
   dashboardConnectionErrorVisible: false,
+  dashboardLoadingVisible: false,
   pageZoomLevel: '100',
   pinchToZoomEnabled: false,
   autoPlayVideoEnabled: false,

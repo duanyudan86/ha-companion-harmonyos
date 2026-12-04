@@ -13,6 +13,7 @@ export interface AppWebRuntimeState {
   dashboardMissingHomeSetup: boolean;
   dashboardBlockedReason: string;
   dashboardConnectionErrorVisible: boolean;
+  dashboardLoadingVisible: boolean;
   dashboardAuthProvided: boolean;
   pageZoomLevel: string;
   pinchToZoomEnabled: boolean;
@@ -36,6 +37,7 @@ export interface AppWebRuntimeActionTarget {
   rememberDashboardLoadedUrl(url: string): void;
   handleDashboardConnectionError(): void;
   handleDashboardConnectionLoadStarted(): void;
+  handleDashboardPageReady(): void;
   waitDashboardConnection(): void;
   retryDashboardConnection(): void;
   retryDashboardSecurity(): void;
@@ -58,6 +60,7 @@ export class AppWebRuntimeService {
       dashboardMissingHomeSetup: state.dashboardMissingHomeSetup,
       dashboardBlockedReason: state.dashboardBlockedReason,
       dashboardConnectionErrorVisible: state.dashboardConnectionErrorVisible,
+      dashboardLoadingVisible: state.dashboardLoadingVisible,
       dashboardAuthProvided: state.dashboardAuthProvided,
       pageZoomLevel: state.pageZoomLevel,
       pinchToZoomEnabled: state.pinchToZoomEnabled,
@@ -85,6 +88,7 @@ export class AppWebRuntimeService {
         target.runPendingDashboardTasks();
         target.installFrontendUrlObserver();
         target.clearPendingDashboardHistory();
+        target.handleDashboardPageReady();
       },
       onRememberDashboardUrl: (url: string): void => target.rememberDashboardUrl(url),
       onDashboardLoadedUrlChange: (url: string): void => target.rememberDashboardLoadedUrl(url),
