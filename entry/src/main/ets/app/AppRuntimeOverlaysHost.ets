@@ -1,6 +1,7 @@
 import { DeviceFormFactor, DeviceProfileInfo, DisplaySizeClass } from '../shared/device/DeviceProfile';
 import { AssistRuntimeHost } from '../features/assist/AssistRuntimeHost';
 import { TagReaderPage } from '../features/nfc/TagReaderPage';
+import { ImprovProvisioningPage } from '../features/improv/ImprovProvisioningPage';
 import { NativeSettingsOverlayHost } from '../features/settings/NativeSettingsOverlayHost';
 import { SensorSettingsOverlayHost } from '../features/sensors/SensorSettingsOverlayHost';
 import { SensorGroup, SensorUpdateFrequency } from '../features/sensors/SensorModels';
@@ -28,6 +29,11 @@ const DEFAULT_OVERLAY_SNAPSHOT: AppRuntimeOverlaySnapshot = {
   nfcCompleted: false,
   nfcError: '',
   nfcTick: 0,
+  improvOverlayVisible: false,
+  improvPhase: 'idle',
+  improvDeviceName: '',
+  improvSsid: '',
+  improvError: '',
   profile: new DefaultDeviceProfileInfo(),
   sensorGroups: [],
   directSensorIds: [],
@@ -41,6 +47,10 @@ const DEFAULT_OVERLAY_ACTIONS: AppRuntimeOverlayActions = {
   onSwipeBack: () => {},
   onCloseAssist: () => {},
   onCloseNfc: () => {},
+  onCloseImprov: () => {},
+  onSubmitImprov: (_ssid: string, _password: string): void => {},
+  onRetryImprov: () => {},
+  onContinueImprov: () => {},
   onAssistAudioCaptureStart: (): Promise<void> => Promise.resolve(),
   onAssistSpeechComplete: () => {},
   onAssistActivity: () => {},
@@ -88,6 +98,19 @@ export struct AppRuntimeOverlaysHost {
           })
             .width('100%')
             .height('100%')
+        } else if (this.snapshot.improvOverlayVisible) {
+          ImprovProvisioningPage({
+            phase: this.snapshot.improvPhase,
+            deviceName: this.snapshot.improvDeviceName,
+            ssid: this.snapshot.improvSsid,
+            error: this.snapshot.improvError,
+            onClose: this.actions.onCloseImprov,
+            onSubmit: this.actions.onSubmitImprov,
+            onRetry: this.actions.onRetryImprov,
+            onContinue: this.actions.onContinueImprov
+          })
+            .width('100%')
+            .height('100%')
         } else if (this.isNativeSettingsRoute()) {
           Column() {
             NativeSettingsOverlayHost({
@@ -126,7 +149,7 @@ export struct AppRuntimeOverlaysHost {
   }
 
   private shouldRenderOverlay(): boolean {
-    return (this.snapshot.assistOverlayVisible || this.snapshot.nfcOverlayVisible || this.snapshot.route === AppRoute.ASSIST_CONVERSATION) ||
+    return (this.snapshot.assistOverlayVisible || this.snapshot.nfcOverlayVisible || this.snapshot.improvOverlayVisible || this.snapshot.route === AppRoute.ASSIST_CONVERSATION) ||
       (this.routeOverlaysEnabled && (
         this.isNativeSettingsRoute() ||
         this.isSensorOverlayRoute()

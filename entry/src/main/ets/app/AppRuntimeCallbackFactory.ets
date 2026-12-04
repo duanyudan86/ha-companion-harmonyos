@@ -32,6 +32,7 @@ export interface AppRuntimeCallbackTarget {
   syncSettingsServerNameToHomeAssistant(name: string, info: StoredServerInfo): void;
   refreshAccessToken(baseUrl: string): Promise<boolean>;
   loadExternalAuthAccessToken(baseUrl: string, forceRefresh: boolean): Promise<ExternalAuthToken>;
+  canSetupImprov(): boolean;
   syncPublicSensors(reason: string): void;
   refreshHomeNetworkStatus(allowDashboardUrlReload?: boolean): void;
   ensureMobileAppRegistration(reason: string): void;
@@ -158,6 +159,7 @@ export class AppRuntimeCallbackFactory {
       refreshAccessToken: (baseUrl: string): Promise<boolean> => target.refreshAccessToken(baseUrl),
       loadAccessToken: (baseUrl: string, forceRefresh: boolean): Promise<ExternalAuthToken> =>
         target.loadExternalAuthAccessToken(baseUrl, forceRefresh),
+      canSetupImprov: (): boolean => target.canSetupImprov(),
       currentServerInfo: (): StoredServerInfo => target.currentStoredServerInfo(),
       applyServerInfo: (info: StoredServerInfo): void => target.applyStoredServerInfo(info),
       openCompanionSettings: (): void => target.openCompanionSettings(),

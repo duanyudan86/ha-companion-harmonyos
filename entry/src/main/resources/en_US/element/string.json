@@ -42,7 +42,7 @@
     },
     {
       "name": "bluetooth_permission_reason",
-      "value": "Used to read device Bluetooth state data and sync it to Home Assistant."
+      "value": "Used to read Bluetooth state, find nearby Bluetooth devices, and configure smart devices over Bluetooth."
     },
     {
       "name": "background_refresh_permission_reason",

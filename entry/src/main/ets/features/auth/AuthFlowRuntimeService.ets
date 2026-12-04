@@ -15,6 +15,7 @@ export interface AuthFlowRuntimeState {
   haAccessToken: string;
   haRefreshToken: string;
   configSummary: string;
+  haVersion: string;
   step: number;
   dashboardUrl: string;
   authUrl: string;
@@ -117,16 +118,32 @@ export class AuthFlowRuntimeService {
     const token = state.haAccessToken.trim();
     if (!baseUrl || !token) {
       state.configSummary = Localization.t('common_not_set');
+      state.haVersion = '';
       return;
     }
 
-    const result: HaConfigRuntimeResult = await AuthRuntimeService.fetchConfigWithRefresh(baseUrl, token, state.haRefreshToken);
-    if (result.refreshed) {
-      callbacks.applyServerInfo(
-        StorageService.applyRefresh(callbacks.currentServerInfo(), result.accessToken, result.refreshToken, result.accessTokenExpiresAt)
-      );
+    const requestedServerKey = UrlService.normalizeBaseUrl(state.haBaseUrl);
+    try {
+      const result: HaConfigRuntimeResult = await AuthRuntimeService.fetchConfigWithRefresh(baseUrl, token, state.haRefreshToken);
+      if (UrlService.normalizeBaseUrl(state.haBaseUrl) !== requestedServerKey) {
+        return;
+      }
+      if (result.refreshed) {
+        callbacks.applyServerInfo(
+          StorageService.applyRefresh(callbacks.currentServerInfo(), result.accessToken, result.refreshToken, result.accessTokenExpiresAt)
+        );
+      }
+      state.configSummary = result.summary;
+      state.haVersion = result.version;
+    } catch (error) {
+      if (UrlService.normalizeBaseUrl(state.haBaseUrl) === requestedServerKey) {
+        state.haVersion = '';
+      }
+      if (error instanceof Error) {
+        throw error;
+      }
+      throw new Error(`${error}`);
     }
-    state.configSummary = result.summary;
   }
 
   static startOfficialLogin(state: AuthFlowRuntimeState): void {

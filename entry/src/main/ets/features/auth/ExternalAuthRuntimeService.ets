@@ -25,6 +25,7 @@ export interface ExternalAuthRuntimeCallbacks {
   runScript: (script: string) => void;
   refreshAccessToken: (baseUrl: string) => Promise<boolean>;
   loadAccessToken: (baseUrl: string, forceRefresh: boolean) => Promise<ExternalAuthToken>;
+  canSetupImprov: () => boolean;
   currentServerInfo: () => StoredServerInfo;
   applyServerInfo: (info: StoredServerInfo) => void;
   openCompanionSettings: () => void;
@@ -50,7 +51,7 @@ export class ExternalAuthRuntimeService {
     if (!callbacks.isWebMounted()) {
       return;
     }
-    callbacks.runScript(ExternalBusService.buildConfigResponseScript(messageId));
+    callbacks.runScript(ExternalBusService.buildConfigResponseScript(messageId, callbacks.canSetupImprov()));
   }
 
   static handleExternalBus(
