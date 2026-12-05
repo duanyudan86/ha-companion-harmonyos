@@ -1,4 +1,5 @@
 import { UrlGuardResult } from '../models/UrlGuardResult';
+import { ServerOption } from '../features/settings/SettingsSectionService';
 import { AppWebRuntimeActions, AppWebRuntimeSnapshot } from './AppWebRuntimeModels';
 
 export interface AppWebRuntimeState {
@@ -15,6 +16,8 @@ export interface AppWebRuntimeState {
   dashboardConnectionErrorVisible: boolean;
   dashboardLoadingVisible: boolean;
   dashboardAuthProvided: boolean;
+  showServerSwitcherDialog: boolean;
+  serverOptions: ServerOption[];
   pageZoomLevel: string;
   pinchToZoomEnabled: boolean;
   autoPlayVideoEnabled: boolean;
@@ -44,6 +47,9 @@ export interface AppWebRuntimeActionTarget {
   openDashboardSecuritySettings(): void;
   changeDashboardSecurityLevel(): void;
   configureDashboardHomeNetwork(): void;
+  handleDashboardGesture(direction: string, fingers: number): void;
+  selectServerFromSwitcher(serverId: string): void;
+  closeServerSwitcher(): void;
 }
 
 export class AppWebRuntimeService {
@@ -62,6 +68,8 @@ export class AppWebRuntimeService {
       dashboardConnectionErrorVisible: state.dashboardConnectionErrorVisible,
       dashboardLoadingVisible: state.dashboardLoadingVisible,
       dashboardAuthProvided: state.dashboardAuthProvided,
+      serverSwitcherVisible: state.showServerSwitcherDialog,
+      serverOptions: state.serverOptions,
       pageZoomLevel: state.pageZoomLevel,
       pinchToZoomEnabled: state.pinchToZoomEnabled,
       autoPlayVideoEnabled: state.autoPlayVideoEnabled,
@@ -100,6 +108,9 @@ export class AppWebRuntimeService {
       onOpenDashboardSecuritySettings: (): void => target.openDashboardSecuritySettings(),
       onChangeDashboardSecurityLevel: (): void => target.changeDashboardSecurityLevel(),
       onConfigureDashboardHomeNetwork: (): void => target.configureDashboardHomeNetwork(),
+      onDashboardGesture: (direction: string, fingers: number): void => target.handleDashboardGesture(direction, fingers),
+      onSelectServerFromSwitcher: (serverId: string): void => target.selectServerFromSwitcher(serverId),
+      onCloseServerSwitcher: (): void => target.closeServerSwitcher(),
       onMessage: (message: string): void => {
         target.message = message;
       }

@@ -1,4 +1,5 @@
 import { SensorUpdateFrequency } from '../features/sensors/SensorModels';
+import { GestureActionPresenter } from '../features/settings/GestureActionPresenter';
 
 export class AppStorageDefaults {
   private static registered: boolean = false;
@@ -83,14 +84,38 @@ export class AppStorageDefaults {
     AppStorage.setOrCreate<string>('notificationPendingUri', AppStorage.get<string>('notificationPendingUri') ?? '');
     AppStorage.setOrCreate<string>('notificationPendingServerInstanceId', AppStorage.get<string>('notificationPendingServerInstanceId') ?? '');
     AppStorage.setOrCreate<number>('notificationPendingUriTick', AppStorage.get<number>('notificationPendingUriTick') ?? 0);
-    AppStorage.setOrCreate<string>('gestureSwipeLeftTwoAction', AppStorage.get<string>('gestureSwipeLeftTwoAction') ?? 'none');
-    AppStorage.setOrCreate<string>('gestureSwipeLeftThreeAction', AppStorage.get<string>('gestureSwipeLeftThreeAction') ?? 'none');
-    AppStorage.setOrCreate<string>('gestureSwipeRightTwoAction', AppStorage.get<string>('gestureSwipeRightTwoAction') ?? 'none');
-    AppStorage.setOrCreate<string>('gestureSwipeRightThreeAction', AppStorage.get<string>('gestureSwipeRightThreeAction') ?? 'none');
-    AppStorage.setOrCreate<string>('gestureSwipeUpTwoAction', AppStorage.get<string>('gestureSwipeUpTwoAction') ?? 'none');
-    AppStorage.setOrCreate<string>('gestureSwipeUpThreeAction', AppStorage.get<string>('gestureSwipeUpThreeAction') ?? 'none');
-    AppStorage.setOrCreate<string>('gestureSwipeDownTwoAction', AppStorage.get<string>('gestureSwipeDownTwoAction') ?? 'none');
-    AppStorage.setOrCreate<string>('gestureSwipeDownThreeAction', AppStorage.get<string>('gestureSwipeDownThreeAction') ?? 'none');
+    AppStorage.setOrCreate<string>(
+      'gestureSwipeLeftTwoAction',
+      AppStorage.get<string>('gestureSwipeLeftTwoAction') ?? GestureActionPresenter.defaultAction('swipe_left_two')
+    );
+    AppStorage.setOrCreate<string>(
+      'gestureSwipeLeftThreeAction',
+      AppStorage.get<string>('gestureSwipeLeftThreeAction') ?? GestureActionPresenter.defaultAction('swipe_left_three')
+    );
+    AppStorage.setOrCreate<string>(
+      'gestureSwipeRightTwoAction',
+      AppStorage.get<string>('gestureSwipeRightTwoAction') ?? GestureActionPresenter.defaultAction('swipe_right_two')
+    );
+    AppStorage.setOrCreate<string>(
+      'gestureSwipeRightThreeAction',
+      AppStorage.get<string>('gestureSwipeRightThreeAction') ?? GestureActionPresenter.defaultAction('swipe_right_three')
+    );
+    AppStorage.setOrCreate<string>(
+      'gestureSwipeUpTwoAction',
+      AppStorage.get<string>('gestureSwipeUpTwoAction') ?? GestureActionPresenter.defaultAction('swipe_up_two')
+    );
+    AppStorage.setOrCreate<string>(
+      'gestureSwipeUpThreeAction',
+      AppStorage.get<string>('gestureSwipeUpThreeAction') ?? GestureActionPresenter.defaultAction('swipe_up_three')
+    );
+    AppStorage.setOrCreate<string>(
+      'gestureSwipeDownTwoAction',
+      AppStorage.get<string>('gestureSwipeDownTwoAction') ?? GestureActionPresenter.defaultAction('swipe_down_two')
+    );
+    AppStorage.setOrCreate<string>(
+      'gestureSwipeDownThreeAction',
+      AppStorage.get<string>('gestureSwipeDownThreeAction') ?? GestureActionPresenter.defaultAction('swipe_down_three')
+    );
     AppStorage.setOrCreate<string>('assistAgentId', AppStorage.get<string>('assistAgentId') ?? '');
     AppStorage.setOrCreate<string>('cardEditCardType', AppStorage.get<string>('cardEditCardType') ?? '');
     AppStorage.setOrCreate<string>('cardPendingEntityDetailEntityId', AppStorage.get<string>('cardPendingEntityDetailEntityId') ?? '');

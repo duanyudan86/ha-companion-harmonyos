@@ -10,6 +10,8 @@ import {
 import { GestureSettingGroup } from './CompanionSettingsData';
 import { SettingsRuntimeActions, SettingsRuntimeSnapshot } from './SettingsRuntimeCoordinatorModels';
 import {
+  CompanionGestureActionBuilder,
+  CompanionGestureSettingsBuilder,
   CompanionNotificationHistoryBuilder,
   CompanionNotificationSettingsBuilder,
   CompanionNfcSettingsBuilder,
@@ -18,6 +20,8 @@ import {
   CompanionServerSettingsBuilder,
   CompanionSettingsDetailBuilder,
   SETTINGS_NAV_DETAIL,
+  SETTINGS_NAV_GESTURES,
+  SETTINGS_NAV_GESTURE_ACTION,
   SETTINGS_NAV_NOTIFICATION,
   SETTINGS_NAV_NOTIFICATION_HISTORY,
   SETTINGS_NAV_NFC,
@@ -107,7 +111,8 @@ const DEFAULT_SETTINGS_RUNTIME_ACTIONS: SettingsRuntimeActions = {
   onDetailTextChange: () => {},
   onDetailOptionChange: () => {},
   onSaveServerDetail: () => {},
-  onHelp: () => {}
+  onHelp: () => {},
+  onOpenHelpUrl: () => {}
 };
 
 class DefaultDeviceProfileInfo implements DeviceProfileInfo {
@@ -365,7 +370,10 @@ export struct SettingsRuntimeCoordinatorHost {
   }
 
   private popToRoot(animated: boolean): void {
-    while (this.pathStack.size() > 0) {
+    while (this.pathStack.size() > 1) {
+      this.pathStack.pop(false);
+    }
+    if (this.pathStack.size() > 0) {
       this.pathStack.pop(animated);
     }
   }
@@ -382,6 +390,47 @@ export struct SettingsRuntimeCoordinatorHost {
 
   private restorePathStackForSnapshot(animated: boolean): void {
     if (!this.isRestorableSettingsRoute()) {
+      this.syncedRoute = this.route;
+      this.syncedDetailKey = this.detailKey;
+      return;
+    }
+    if (this.route === AppRoute.COMPANION_SETTINGS) {
+      if (this.pathStack.size() > 0) {
+        this.popToRoot(animated);
+      }
+      this.syncedRoute = this.route;
+      this.syncedDetailKey = this.detailKey;
+      return;
+    }
+    if (this.route === AppRoute.SETTINGS_DETAIL && this.detailKey === 'display_gestures') {
+      const names = this.pathStack.getAllPathName();
+      if (names.length >= 2 &&
+        names[names.length - 1] === SETTINGS_NAV_GESTURE_ACTION &&
+        names[names.length - 2] === SETTINGS_NAV_GESTURES) {
+        this.pathStack.pop(animated);
+        this.syncedRoute = this.route;
+        this.syncedDetailKey = this.detailKey;
+        return;
+      }
+      if (names.length === 1 && names[0] === SETTINGS_NAV_GESTURES) {
+        this.syncedRoute = this.route;
+        this.syncedDetailKey = this.detailKey;
+        return;
+      }
+      this.popToRoot(false);
+      const gesturesParam: SettingsNavDestinationParam = { key: 'display_gestures' };
+      this.pathStack.pushPath({ name: SETTINGS_NAV_GESTURES, param: gesturesParam }, animated);
+      this.syncedRoute = this.route;
+      this.syncedDetailKey = this.detailKey;
+      return;
+    }
+    if (this.route === AppRoute.SETTINGS_DETAIL && this.detailKey.startsWith('gesture_action_')) {
+      const gestureKey = this.detailKey.slice('gesture_action_'.length);
+      this.popToRoot(false);
+      const gesturesParam: SettingsNavDestinationParam = { key: 'display_gestures' };
+      const actionParam: SettingsNavDestinationParam = { key: gestureKey };
+      this.pathStack.pushPath({ name: SETTINGS_NAV_GESTURES, param: gesturesParam }, false);
+      this.pathStack.pushPath({ name: SETTINGS_NAV_GESTURE_ACTION, param: actionParam }, animated);
       this.syncedRoute = this.route;
       this.syncedDetailKey = this.detailKey;
       return;
@@ -447,23 +496,6 @@ export struct SettingsRuntimeCoordinatorHost {
     });
   }
 
-  private routeTo(route: number): void {
-    this.actions.onRoute(route);
-    if (route === AppRoute.COMPANION_SETTINGS) {
-      this.popToRoot(true);
-    } else if (route === AppRoute.SERVER_SETTINGS) {
-      this.popToRoot(false);
-      const param: SettingsNavDestinationParam = { key: SETTINGS_NAV_SERVER };
-      this.pathStack.pushPath({ name: SETTINGS_NAV_SERVER, param: param }, true);
-    }
-  }
-
-  private setDetailHeader(key: string, title: string): void {
-    this.actions.onSetDetailHeader(key, title);
-    const param: SettingsNavDestinationParam = { key: key };
-    this.pathStack.pushPath({ name: SETTINGS_NAV_DETAIL, param: param }, true);
-  }
-
   private isServerDetail(): boolean {
     return this.detailKey.startsWith('server_');
   }
@@ -505,6 +537,10 @@ export struct SettingsRuntimeCoordinatorHost {
   private renderSettingsDestination(name: string): void {
     if (name === SETTINGS_NAV_SERVER) {
       CompanionServerSettingsBuilder()
+    } else if (name === SETTINGS_NAV_GESTURES) {
+      CompanionGestureSettingsBuilder()
+    } else if (name === SETTINGS_NAV_GESTURE_ACTION) {
+      CompanionGestureActionBuilder()
     } else if (name === SETTINGS_NAV_DETAIL) {
       CompanionSettingsDetailBuilder()
     } else if (name === SETTINGS_NAV_SENSOR) {

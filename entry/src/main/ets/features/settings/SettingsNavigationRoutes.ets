@@ -9,6 +9,8 @@ import {
 } from './SettingsSurfaceRuntimeHost';
 import { SettingsRuntimeActions, SettingsRuntimeSnapshot } from './SettingsRuntimeCoordinatorModels';
 import { CompanionSettingsData } from './CompanionSettingsData';
+import { CompanionSettingChoicePage } from './CompanionSettingChoicePage';
+import { GestureSettingsPage } from './GestureSettingsPage';
 import { NativeSettingsOverlayHost } from './NativeSettingsOverlayHost';
 import { SensorSettingsOverlayHost } from '../sensors/SensorSettingsOverlayHost';
 import { SensorGroup } from '../sensors/SensorModels';
@@ -23,11 +25,15 @@ import common from '@ohos.app.ability.common';
 
 export const SETTINGS_NAV_SERVER: string = 'CompanionServerSettings';
 export const SETTINGS_NAV_DETAIL: string = 'CompanionSettingsDetail';
+export const SETTINGS_NAV_GESTURES: string = 'CompanionGestureSettings';
+export const SETTINGS_NAV_GESTURE_ACTION: string = 'CompanionGestureAction';
 export const SETTINGS_NAV_SENSOR: string = 'CompanionSensorSettings';
 export const SETTINGS_NAV_SENSOR_FREQUENCY: string = 'CompanionSensorFrequency';
 export const SETTINGS_NAV_NOTIFICATION: string = 'CompanionNotificationSettings';
 export const SETTINGS_NAV_NOTIFICATION_HISTORY: string = 'CompanionNotificationHistory';
 export const SETTINGS_NAV_NFC: string = 'CompanionNfcSettings';
+
+const GESTURES_HELP_URL: string = 'https://companion.home-assistant.io/docs/integrations/gestures';
 
 export interface SettingsNavDestinationParam {
   key: string;
@@ -117,7 +123,8 @@ const DEFAULT_SETTINGS_RUNTIME_ACTIONS: SettingsRuntimeActions = {
   onDetailTextChange: () => {},
   onDetailOptionChange: () => {},
   onSaveServerDetail: () => {},
-  onHelp: () => {}
+  onHelp: () => {},
+  onOpenHelpUrl: () => {}
 };
 
 const DEFAULT_OVERLAY_ACTIONS: AppRuntimeOverlayActions = {
@@ -150,7 +157,10 @@ function isServerDetail(detailKey: string): boolean {
 }
 
 function popToRoot(pathStack: NavPathStack, animated: boolean): void {
-  while (pathStack.size() > 0) {
+  while (pathStack.size() > 1) {
+    pathStack.pop(false);
+  }
+  if (pathStack.size() > 0) {
     pathStack.pop(animated);
   }
 }
@@ -205,6 +215,14 @@ function routeToDetail(
   notifySynced(onSynced, AppRoute.SETTINGS_DETAIL, detailKey);
 }
 
+function routeToGestures(
+  pathStack: NavPathStack,
+  onSynced?: (target: SettingsNavSyncTarget) => void
+): void {
+  pathStack.pushPath({ name: SETTINGS_NAV_GESTURES, param: navParam('display_gestures') }, true);
+  notifySynced(onSynced, AppRoute.SETTINGS_DETAIL, 'display_gestures');
+}
+
 function notifySynced(
   onSynced: ((target: SettingsNavSyncTarget) => void) | undefined,
   route: AppRoute,
@@ -239,7 +257,7 @@ function routeAction(
     if (actionId === 'open_server' || actionId.startsWith('open_server_detail:')) {
       routeToServer(pathStack, actions, onSynced);
     } else if (actionId === 'open_display_gestures') {
-      routeToDetail(pathStack, 'display_gestures', onSynced);
+      routeToGestures(pathStack, onSynced);
     } else if (actionId === 'open_sensor_settings') {
       pathStack.pushPath({ name: SETTINGS_NAV_SENSOR, param: navParam(SETTINGS_NAV_SENSOR) }, true);
       notifySynced(onSynced, AppRoute.SENSOR_SETTINGS);
@@ -304,6 +322,16 @@ export function CompanionServerSettingsBuilder(): void {
 @Builder
 export function CompanionSettingsDetailBuilder(): void {
   CompanionSettingsDetailRoute()
+}
+
+@Builder
+export function CompanionGestureSettingsBuilder(): void {
+  CompanionGestureSettingsRoute()
+}
+
+@Builder
+export function CompanionGestureActionBuilder(): void {
+  CompanionGestureActionRoute()
 }
 
 @Builder
@@ -542,6 +570,122 @@ struct CompanionNfcSettingsRoute {
 
 
 @Component
+struct CompanionGestureSettingsRoute {
+  @Consume('settingsRuntimeSnapshot') snapshot: SettingsRuntimeSnapshot = DEFAULT_SETTINGS_RUNTIME_SNAPSHOT;
+  @Consume('settingsRuntimeActions') actions: SettingsRuntimeActions = DEFAULT_SETTINGS_RUNTIME_ACTIONS;
+  @Consume('settingsPathStack') pathStack: NavPathStack;
+  @Consume('settingsNavSyncActions') navSyncActions: SettingsNavSyncActions = DEFAULT_SETTINGS_NAV_SYNC_ACTIONS;
+  @StorageLink('appResolvedDark') appResolvedDark: boolean = false;
+
+  private backToCompanion(): void {
+    routeToRoot(this.pathStack, this.actions, this.navSyncActions.onSynced);
+  }
+
+  private openGestureAction(key: string): void {
+    const detailKey = `gesture_action_${key}`;
+    this.actions.onSetDetailHeader(detailKey, CompanionSettingsData.gestureTitle(key));
+    this.navSyncActions.onSynced({ route: AppRoute.SETTINGS_DETAIL, detailKey: detailKey });
+    this.pathStack.pushPath({ name: SETTINGS_NAV_GESTURE_ACTION, param: navParam(key) }, true);
+  }
+
+  build() {
+    HdsNavDestination() {
+      GestureSettingsPage({
+        groups: this.snapshot.gestureGroups,
+        description: CompanionSettingsData.gestureDescription(),
+        contentMaxWidth: this.snapshot.contentMaxWidth,
+        onOpenGesture: (key: string): void => this.openGestureAction(key)
+      })
+    }
+    .titleBar(SettingsUiConfig.titleBar(
+      Localization.t('settings_gestures'),
+      (): void => this.backToCompanion(),
+      this.appResolvedDark,
+      (): void => this.actions.onOpenHelpUrl(GESTURES_HELP_URL)
+    ))
+    .backgroundColor(HaTheme.groupedBackground(this.appResolvedDark))
+    .hideBackButton(false)
+    .onBackPressed((): boolean => {
+      this.backToCompanion();
+      return true;
+    })
+  }
+}
+
+@Component
+struct CompanionGestureActionRoute {
+  @Consume('settingsRuntimeSnapshot') snapshot: SettingsRuntimeSnapshot = DEFAULT_SETTINGS_RUNTIME_SNAPSHOT;
+  @Consume('settingsRuntimeActions') actions: SettingsRuntimeActions = DEFAULT_SETTINGS_RUNTIME_ACTIONS;
+  @Consume('settingsPathStack') pathStack: NavPathStack;
+  @Consume('settingsNavSyncActions') navSyncActions: SettingsNavSyncActions = DEFAULT_SETTINGS_NAV_SYNC_ACTIONS;
+  @StorageLink('appResolvedDark') appResolvedDark: boolean = false;
+  @State private gestureKey: string = '';
+
+  aboutToAppear(): void {
+    const params = this.pathStack.getParamByName(SETTINGS_NAV_GESTURE_ACTION) as Array<SettingsNavDestinationParam>;
+    if (params.length > 0) {
+      const latest = params[params.length - 1];
+      if (latest && typeof latest.key === 'string' && latest.key.length > 0) {
+        this.gestureKey = latest.key;
+        return;
+      }
+    }
+    if (this.snapshot.detailKey.startsWith('gesture_action_')) {
+      this.gestureKey = this.snapshot.detailKey.slice('gesture_action_'.length);
+    }
+  }
+
+  private resolvedGestureKey(): string {
+    if (this.gestureKey.length > 0) {
+      return this.gestureKey;
+    }
+    return this.snapshot.detailKey.startsWith('gesture_action_')
+      ? this.snapshot.detailKey.slice('gesture_action_'.length)
+      : '';
+  }
+
+  private backToGestures(): void {
+    this.actions.onSetDetailHeader('display_gestures', Localization.t('settings_gestures'));
+    this.navSyncActions.onSynced({ route: AppRoute.SETTINGS_DETAIL, detailKey: 'display_gestures' });
+    this.pathStack.pop(true);
+  }
+
+  private selectAction(value: string): void {
+    const key = this.resolvedGestureKey();
+    if (key.length > 0) {
+      this.actions.onSelectGestureAction(key, value);
+    }
+    this.backToGestures();
+  }
+
+  build() {
+    HdsNavDestination() {
+      CompanionSettingChoicePage({
+        title: CompanionSettingsData.gestureTitle(this.resolvedGestureKey()),
+        groups: CompanionSettingsData.gestureActionGroups(),
+        selectedValue: this.actions.gestureActionValue(this.resolvedGestureKey()),
+        contentMaxWidth: this.snapshot.contentMaxWidth,
+        embeddedInNavigation: true,
+        onSelect: (value: string): void => this.selectAction(value)
+      })
+    }
+    .titleBar(SettingsUiConfig.titleBar(
+      CompanionSettingsData.gestureTitle(this.resolvedGestureKey()),
+      (): void => this.backToGestures(),
+      this.appResolvedDark,
+      (): void => this.actions.onOpenHelpUrl(GESTURES_HELP_URL)
+    ))
+    .backgroundColor(HaTheme.groupedBackground(this.appResolvedDark))
+    .hideBackButton(false)
+    .onBackPressed((): boolean => {
+      this.backToGestures();
+      return true;
+    })
+  }
+}
+
+
+@Component
 struct CompanionSettingsDetailRoute {
   @Consume('settingsRuntimeSnapshot') snapshot: SettingsRuntimeSnapshot = DEFAULT_SETTINGS_RUNTIME_SNAPSHOT;
   @Consume('settingsRuntimeActions') actions: SettingsRuntimeActions = DEFAULT_SETTINGS_RUNTIME_ACTIONS;
@@ -574,7 +718,6 @@ struct CompanionSettingsDetailRoute {
         wifiSsids: this.snapshot.wifiSsids,
         ssidInput: this.snapshot.ssidInput,
         prioritizeInternal: this.snapshot.prioritizeInternal,
-        gestureGroups: this.snapshot.gestureGroups,
         screenOrientation: this.snapshot.screenOrientation,
         pageZoomLevel: this.snapshot.pageZoomLevel,
         appLanguage: this.snapshot.appLanguage,
@@ -586,17 +729,12 @@ struct CompanionSettingsDetailRoute {
         assistWakeWordModelsJson: this.snapshot.assistWakeWordModelsJson,
         assistWakeWordStatusText: this.snapshot.assistWakeWordStatusText,
         assistProbabilityCutoffStatusText: this.snapshot.assistProbabilityCutoffStatusText,
-        gestureActionValue: this.actions.gestureActionValue,
         onRoute: (route: number): void => {
           if (route === AppRoute.SERVER_SETTINGS) {
             routeToServer(this.pathStack, this.actions, this.navSyncActions.onSynced);
           } else {
             routeToRoot(this.pathStack, this.actions, this.navSyncActions.onSynced);
           }
-        },
-        onSetDetailHeader: (key: string, title: string): void => {
-          this.actions.onSetDetailHeader(key, title);
-          routeToDetail(this.pathStack, key, this.navSyncActions.onSynced);
         },
         onToggleAssistWakeDetection: this.actions.onToggleAssistWakeDetection,
         onOpenAssistProbabilityCutoff: this.actions.onOpenAssistProbabilityCutoff,
@@ -605,12 +743,6 @@ struct CompanionSettingsDetailRoute {
         onAddSsid: this.actions.onAddSsid,
         onRemoveSsid: this.actions.onRemoveSsid,
         onPrioritizeChange: this.actions.onPrioritizeChange,
-        onSelectGestureAction: (key: string, value: string): void => {
-          this.actions.onSelectGestureAction(key, value);
-          this.actions.onSetDetailHeader('display_gestures', CompanionSettingsData.gestureTitle(key));
-          this.pathStack.pop(true);
-          this.navSyncActions.onSynced({ route: AppRoute.SETTINGS_DETAIL, detailKey: 'display_gestures' });
-        },
         onSelectChoice: (key: string, value: string): void => {
           this.actions.onSelectDetailChoice(key, value);
           if (key !== 'assist_voice') {

@@ -7,6 +7,8 @@ import { DashboardPage } from '../features/dashboard/DashboardPage';
 import { DashboardInsecureBlockPage } from '../features/dashboard/DashboardInsecureBlockPage';
 import { ExternalAppProxy } from '../features/dashboard/ExternalAppProxy';
 import { DashboardConnectionErrorDialog } from '../features/dashboard/DashboardConnectionErrorDialog';
+import { DashboardServerSwitcherDialog } from '../features/dashboard/DashboardServerSwitcherDialog';
+import { ServerOption } from '../features/settings/SettingsSectionService';
 import { LoadingView } from '../shared/components/LoadingView';
 import { AppRoute } from './AppRoute';
 
@@ -25,6 +27,8 @@ export struct AppWebRuntimeHost {
   @Prop dashboardConnectionErrorVisible: boolean = false;
   @Prop dashboardLoadingVisible: boolean = false;
   @Prop dashboardAuthProvided: boolean = false;
+  @Prop serverSwitcherVisible: boolean = false;
+  @Prop serverOptions: ServerOption[] = [];
   @Prop pageZoomLevel: string = '100';
   @Prop pinchToZoomEnabled: boolean = false;
   @Prop autoPlayVideoEnabled: boolean = false;
@@ -55,6 +59,9 @@ export struct AppWebRuntimeHost {
   onOpenDashboardSecuritySettings: () => void = () => {};
   onChangeDashboardSecurityLevel: () => void = () => {};
   onConfigureDashboardHomeNetwork: () => void = () => {};
+  onDashboardGesture: (direction: string, fingers: number) => void = () => {};
+  onSelectServerFromSwitcher: (serverId: string) => void = () => {};
+  onCloseServerSwitcher: () => void = () => {};
   onMessage: (message: string) => void = () => {};
 
   build() {
@@ -104,6 +111,7 @@ export struct AppWebRuntimeHost {
           onConnectionError: this.onDashboardConnectionError,
           onConnectionLoadStarted: this.onDashboardConnectionLoadStarted,
           onMessage: this.onMessage,
+          onSwipeGesture: this.onDashboardGesture,
           onUrlGuard: this.onUrlGuard
         })
         LoadingView({
@@ -116,6 +124,14 @@ export struct AppWebRuntimeHost {
             onWait: this.onWaitDashboardConnection,
             onRefreshExternal: this.onRetryDashboardConnection,
             onOpenSettings: this.onOpenDashboardSecuritySettings
+          })
+        }
+        if (this.serverSwitcherVisible) {
+          DashboardServerSwitcherDialog({
+            servers: this.serverOptions,
+            dark: this.dark,
+            onSelectServer: this.onSelectServerFromSwitcher,
+            onClose: this.onCloseServerSwitcher
           })
         }
       }

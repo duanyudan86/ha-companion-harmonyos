@@ -1,4 +1,5 @@
 import { UrlGuardResult } from '../models/UrlGuardResult';
+import { ServerOption } from '../features/settings/SettingsSectionService';
 
 export interface AppWebRuntimeSnapshot {
   route: number;
@@ -14,6 +15,8 @@ export interface AppWebRuntimeSnapshot {
   dashboardConnectionErrorVisible: boolean;
   dashboardLoadingVisible: boolean;
   dashboardAuthProvided: boolean;
+  serverSwitcherVisible: boolean;
+  serverOptions: ServerOption[];
   pageZoomLevel: string;
   pinchToZoomEnabled: boolean;
   autoPlayVideoEnabled: boolean;
@@ -39,5 +42,8 @@ export interface AppWebRuntimeActions {
   onOpenDashboardSecuritySettings: () => void;
   onChangeDashboardSecurityLevel: () => void;
   onConfigureDashboardHomeNetwork: () => void;
+  onDashboardGesture: (direction: string, fingers: number) => void;
+  onSelectServerFromSwitcher: (serverId: string) => void;
+  onCloseServerSwitcher: () => void;
   onMessage: (message: string) => void;
 }

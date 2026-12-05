@@ -139,7 +139,8 @@ const EMPTY_SETTINGS_ACTIONS: SettingsRuntimeActions = {
   onDetailTextChange: () => {},
   onDetailOptionChange: () => {},
   onSaveServerDetail: () => {},
-  onHelp: () => {}
+  onHelp: () => {},
+  onOpenHelpUrl: () => {}
 };
 
 const EMPTY_OVERLAY_SNAPSHOT: AppRuntimeOverlaySnapshot = {
@@ -201,6 +202,8 @@ const EMPTY_WEB_SNAPSHOT: AppWebRuntimeSnapshot = {
   dashboardConnectionErrorVisible: false,
   dashboardLoadingVisible: false,
   dashboardAuthProvided: false,
+  serverSwitcherVisible: false,
+  serverOptions: [],
   pageZoomLevel: '100',
   pinchToZoomEnabled: false,
   autoPlayVideoEnabled: false,
@@ -226,6 +229,9 @@ const EMPTY_WEB_ACTIONS: AppWebRuntimeActions = {
   onOpenDashboardSecuritySettings: () => {},
   onChangeDashboardSecurityLevel: () => {},
   onConfigureDashboardHomeNetwork: () => {},
+  onDashboardGesture: () => {},
+  onSelectServerFromSwitcher: () => {},
+  onCloseServerSwitcher: () => {},
   onMessage: () => {}
 };
 

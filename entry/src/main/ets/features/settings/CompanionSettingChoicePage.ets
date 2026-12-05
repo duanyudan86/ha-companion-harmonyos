@@ -16,11 +16,21 @@ export struct CompanionSettingChoicePage {
   @Prop groups: SettingChoiceGroup[] = [];
   @Prop selectedValue: string = '';
   @Prop contentMaxWidth: number = SettingsUiConfig.contentMaxWidth;
+  @Prop embeddedInNavigation: boolean = false;
   @StorageLink('appResolvedDark') appResolvedDark: boolean = false;
   private scroller: Scroller = new Scroller();
   onBack: () => void = () => {};
+  onHelp: () => void = () => {};
   onSelect: (value: string) => void = () => {};
   onSwipeBack: () => void = () => {};
+
+  private groupRenderKey(group: SettingChoiceGroup, index: number): string {
+    return `${index}:${group.title}:${this.selectedValue}`;
+  }
+
+  private optionRenderKey(option: SettingChoiceOption): string {
+    return `${option.value}:${this.selectedValue === option.value ? '1' : '0'}`;
+  }
 
   @Builder
   private renderOption(option: SettingChoiceOption): void {
@@ -41,12 +51,13 @@ export struct CompanionSettingChoicePage {
       ForEach(group.options, (option: SettingChoiceOption, index?: number) => {
         this.renderOption(option)
         if ((index ?? 0) < group.options.length - 1) {
-          SettingsBoundary()
+          SettingsBoundary({ insetLeft: SettingsUiConfig.dividerInsetRadioLeft })
         }
-      }, (option: SettingChoiceOption) => option.value)
+      }, (option: SettingChoiceOption) => this.optionRenderKey(option))
     }
     .width('100%')
     .borderRadius(SettingsUiConfig.groupRadius)
+    .clip(true)
     .backgroundColor(HaTheme.surface(this.appResolvedDark))
     .shadow(SettingsUiConfig.groupShadow())
     .padding(SettingsUiConfig.groupPadding)
@@ -72,7 +83,7 @@ export struct CompanionSettingChoicePage {
         }
         .width('100%')
       }
-      ForEach(this.groups, (group: SettingChoiceGroup) => {
+      ForEach(this.groups, (group: SettingChoiceGroup, index?: number) => {
         if (group.title.length > 0) {
           ListItem() {
             SettingsCategory({ title: group.title })
@@ -83,7 +94,7 @@ export struct CompanionSettingChoicePage {
           this.renderOptionGroup(group)
         }
         .width('100%')
-      }, (group: SettingChoiceGroup) => group.title)
+      }, (group: SettingChoiceGroup, index?: number) => this.groupRenderKey(group, index ?? 0))
     }
     .padding(SettingsUiConfig.listPadding())
     .layoutWeight(1)
@@ -98,14 +109,26 @@ export struct CompanionSettingChoicePage {
     .alignListItem(ListItemAlign.Center)
   }
 
-  build() {
+  @Builder
+  private renderEmbeddedContent(): void {
+    Column() {
+      this.renderPageContent()
+    }
+    .width('100%')
+    .height('100%')
+    .alignItems(HorizontalAlign.Center)
+    .backgroundColor(HaTheme.groupedBackground(this.appResolvedDark))
+  }
+
+  @Builder
+  private renderNavigationContent(): void {
     HdsNavigation() {
       this.renderPageContent()
     }
     .width('100%')
     .height('100%')
     .backgroundColor(HaTheme.groupedBackground(this.appResolvedDark))
-    .titleBar(SettingsUiConfig.titleBar(this.title, this.onBack, this.appResolvedDark))
+    .titleBar(SettingsUiConfig.titleBar(this.title, this.onBack, this.appResolvedDark, this.onHelp))
     .bindToScrollable([this.scroller])
     .mode(NavigationMode.Stack)
     .titleMode(HdsNavigationTitleMode.MINI)
@@ -117,5 +140,13 @@ export struct CompanionSettingChoicePage {
           }
         })
     )
+  }
+
+  build() {
+    if (this.embeddedInNavigation) {
+      this.renderEmbeddedContent()
+    } else {
+      this.renderNavigationContent()
+    }
   }
 }

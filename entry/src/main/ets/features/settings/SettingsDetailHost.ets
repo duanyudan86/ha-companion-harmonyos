@@ -1,8 +1,7 @@
 import { SettingsDetailPage } from './SettingsDetailPage';
 import { AssistVoiceSettingsPage } from './AssistVoiceSettingsPage';
 import { CompanionSettingChoicePage } from './CompanionSettingChoicePage';
-import { CompanionSettingsData, GestureSettingGroup } from './CompanionSettingsData';
-import { GestureSettingsPage } from './GestureSettingsPage';
+import { CompanionSettingsData } from './CompanionSettingsData';
 import { ServerHomeNetworkPage } from './ServerHomeNetworkPage';
 import { ServerSettingDetailPage } from './ServerSettingDetailPage';
 import { OpenSourceLicensesPage } from './OpenSourceLicensesPage';
@@ -23,7 +22,6 @@ export struct SettingsDetailHost {
   @Prop wifiSsids: string[] = [];
   @Prop ssidInput: string = '';
   @Prop prioritizeInternal: boolean = false;
-  @Prop gestureGroups: GestureSettingGroup[] = [];
   @Prop screenOrientation: string = 'system';
   @Prop pageZoomLevel: string = '100';
   @Prop appLanguage: string = 'default';
@@ -37,23 +35,19 @@ export struct SettingsDetailHost {
   @Prop assistProbabilityCutoffStatusText: string = '';
   onBackToServer: () => void = () => {};
   onBackToCompanion: () => void = () => {};
-  onBackToGestures: () => void = () => {};
   onOpenDashboard: () => void = () => {};
   onSsidInputChange: (value: string) => void = () => {};
   onAddSsid: () => void = () => {};
   onRemoveSsid: (value: string) => void = () => {};
   onPrioritizeChange: (value: boolean) => void = () => {};
-  onOpenGesture: (key: string) => void = () => {};
   onToggleAssistWakeDetection: (value: boolean) => void = () => {};
   onOpenAssistProbabilityCutoff: () => void = () => {};
-  onSelectGestureAction: (key: string, value: string) => void = () => {};
   onSelectChoice: (key: string, value: string) => void = () => {};
   onTextChange: (value: string) => void = () => {};
   onOptionChange: (value: string) => void = () => {};
   onSaveServerDetail: () => void = () => {};
   onHelp: () => void = () => {};
   onSwipeBack: () => void = () => {};
-  gestureActionValue: (key: string) => string = () => '';
 
   private displayTitle(defaultTitle: string): string {
     return this.title.length > 0 ? this.title : defaultTitle;
@@ -71,27 +65,6 @@ export struct SettingsDetailHost {
         onAddSsid: this.onAddSsid,
         onRemoveSsid: this.onRemoveSsid,
         onPrioritizeChange: this.onPrioritizeChange,
-        onSwipeBack: this.onSwipeBack
-      })
-    } else if (this.detailKey === 'display_gestures') {
-      GestureSettingsPage({
-        groups: this.gestureGroups,
-        description: CompanionSettingsData.gestureDescription(),
-        contentMaxWidth: this.contentMaxWidth,
-        onBack: this.onBackToCompanion,
-        onOpenGesture: this.onOpenGesture,
-        onSwipeBack: this.onSwipeBack
-      })
-    } else if (this.detailKey.startsWith('gesture_action_')) {
-      CompanionSettingChoicePage({
-        title: this.displayTitle(Localization.t('settings_gestures')),
-        groups: CompanionSettingsData.gestureActionGroups(),
-        selectedValue: this.gestureActionValue(this.detailKey.slice('gesture_action_'.length)),
-        contentMaxWidth: this.contentMaxWidth,
-        onBack: this.onBackToGestures,
-        onSelect: (value: string): void => {
-          this.onSelectGestureAction(this.detailKey.slice('gesture_action_'.length), value);
-        },
         onSwipeBack: this.onSwipeBack
       })
     } else if (this.detailKey === 'display_orientation') {

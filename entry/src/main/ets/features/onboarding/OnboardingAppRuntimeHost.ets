@@ -66,6 +66,8 @@ const DEFAULT_WEB_RUNTIME_SNAPSHOT: AppWebRuntimeSnapshot = {
   dashboardBlockedReason: '',
   dashboardConnectionErrorVisible: false,
   dashboardLoadingVisible: false,
+  serverSwitcherVisible: false,
+  serverOptions: [],
   pageZoomLevel: '100',
   pinchToZoomEnabled: false,
   autoPlayVideoEnabled: false,
@@ -91,6 +93,9 @@ const DEFAULT_WEB_RUNTIME_ACTIONS: AppWebRuntimeActions = {
   onOpenDashboardSecuritySettings: () => {},
   onChangeDashboardSecurityLevel: () => {},
   onConfigureDashboardHomeNetwork: () => {},
+  onDashboardGesture: () => {},
+  onSelectServerFromSwitcher: () => {},
+  onCloseServerSwitcher: () => {},
   onMessage: () => {}
 };
 

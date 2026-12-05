@@ -77,4 +77,5 @@ export interface SettingsRuntimeActions {
   onDetailOptionChange: (value: string) => void;
   onSaveServerDetail: () => void;
   onHelp: () => void;
+  onOpenHelpUrl: (url: string) => void;
 }

@@ -3,6 +3,7 @@ import { SettingsUiConfig } from './SettingsUiConfig';
 
 @Component
 export struct SettingsBoundary {
+  @Prop insetLeft: number = SettingsUiConfig.dividerInsetLeft;
   @StorageLink('appResolvedDark') appResolvedDark: boolean = false;
 
   build() {
@@ -14,6 +15,6 @@ export struct SettingsBoundary {
     }
       .width('100%')
       .height(1)
-      .padding(SettingsUiConfig.dividerPadding())
+      .padding(SettingsUiConfig.dividerPadding(this.insetLeft))
   }
 }

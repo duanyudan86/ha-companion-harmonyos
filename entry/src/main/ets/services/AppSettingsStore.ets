@@ -4,6 +4,7 @@ import common from '@ohos.app.ability.common';
 import preferences from '@ohos.data.preferences';
 import { normalizeSensorUpdateFrequency, SensorUpdateFrequency } from '../features/sensors/SensorModels';
 import type { SensorRuntimeFlags } from '../features/sensors/SensorRuntimePresenter';
+import { GestureActionPresenter } from '../features/settings/GestureActionPresenter';
 import { HomeNetworkService, HomeNetworkSettings } from './HomeNetworkService';
 import { AppSettingsKeys, AppSettingsScopedKeys } from './AppSettingsKeys';
 import { AppSettingsValueCodec } from './AppSettingsValueCodec';
@@ -17,8 +18,26 @@ export interface ServerConnectionPolicySettings {
   homeNetwork: HomeNetworkSettings;
 }
 
+interface GestureStorageBinding {
+  storageKey: string;
+  prefKey: string;
+  gestureKey: string;
+}
+
+const GESTURE_STORAGE_BINDINGS: GestureStorageBinding[] = [
+  { storageKey: 'gestureSwipeLeftTwoAction', prefKey: AppSettingsKeys.GESTURE_SWIPE_LEFT_TWO, gestureKey: 'swipe_left_two' },
+  { storageKey: 'gestureSwipeLeftThreeAction', prefKey: AppSettingsKeys.GESTURE_SWIPE_LEFT_THREE, gestureKey: 'swipe_left_three' },
+  { storageKey: 'gestureSwipeRightTwoAction', prefKey: AppSettingsKeys.GESTURE_SWIPE_RIGHT_TWO, gestureKey: 'swipe_right_two' },
+  { storageKey: 'gestureSwipeRightThreeAction', prefKey: AppSettingsKeys.GESTURE_SWIPE_RIGHT_THREE, gestureKey: 'swipe_right_three' },
+  { storageKey: 'gestureSwipeUpTwoAction', prefKey: AppSettingsKeys.GESTURE_SWIPE_UP_TWO, gestureKey: 'swipe_up_two' },
+  { storageKey: 'gestureSwipeUpThreeAction', prefKey: AppSettingsKeys.GESTURE_SWIPE_UP_THREE, gestureKey: 'swipe_up_three' },
+  { storageKey: 'gestureSwipeDownTwoAction', prefKey: AppSettingsKeys.GESTURE_SWIPE_DOWN_TWO, gestureKey: 'swipe_down_two' },
+  { storageKey: 'gestureSwipeDownThreeAction', prefKey: AppSettingsKeys.GESTURE_SWIPE_DOWN_THREE, gestureKey: 'swipe_down_three' }
+];
+
 export class AppSettingsStore {
   private static readonly MISSING_HOME_WIFI_SSIDS_JSON = '__missing_home_wifi_ssids_json__';
+  private static readonly CURRENT_GESTURE_MIGRATION_VERSION: number = 1;
 
   static async loadWebsocketMode(context: common.Context): Promise<string> {
     const pref = await AppSettingsStore.getPreferences(context);
@@ -279,23 +298,25 @@ export class AppSettingsStore {
       AppSettingsStore.normalizeAssistWakeWord(AppStorage.get<string>('assistWakeWord') ?? 'wake_word_1')
     );
     await AppSettingsStore.putActiveValue(context, pref, AppSettingsKeys.ASSIST_PROBABILITY_CUTOFF, AppStorage.get<string>('assistProbabilityCutoff') ?? '');
-    await AppSettingsStore.putActiveValue(context, pref, AppSettingsKeys.GESTURE_SWIPE_LEFT_TWO, AppStorage.get<string>('gestureSwipeLeftTwoAction') ?? 'none');
-    await AppSettingsStore.putActiveValue(context, pref, AppSettingsKeys.GESTURE_SWIPE_LEFT_THREE, AppStorage.get<string>('gestureSwipeLeftThreeAction') ?? 'none');
-    await AppSettingsStore.putActiveValue(context, pref, AppSettingsKeys.GESTURE_SWIPE_RIGHT_TWO, AppStorage.get<string>('gestureSwipeRightTwoAction') ?? 'none');
-    await AppSettingsStore.putActiveValue(context, pref, AppSettingsKeys.GESTURE_SWIPE_RIGHT_THREE, AppStorage.get<string>('gestureSwipeRightThreeAction') ?? 'none');
-    await AppSettingsStore.putActiveValue(context, pref, AppSettingsKeys.GESTURE_SWIPE_UP_TWO, AppStorage.get<string>('gestureSwipeUpTwoAction') ?? 'none');
-    await AppSettingsStore.putActiveValue(context, pref, AppSettingsKeys.GESTURE_SWIPE_UP_THREE, AppStorage.get<string>('gestureSwipeUpThreeAction') ?? 'none');
-    await AppSettingsStore.putActiveValue(context, pref, AppSettingsKeys.GESTURE_SWIPE_DOWN_TWO, AppStorage.get<string>('gestureSwipeDownTwoAction') ?? 'none');
-    await AppSettingsStore.putActiveValue(context, pref, AppSettingsKeys.GESTURE_SWIPE_DOWN_THREE, AppStorage.get<string>('gestureSwipeDownThreeAction') ?? 'none');
+    await AppSettingsStore.persistGlobalGestureValues(pref);
     await AppSettingsStore.flush(pref);
   }
 
   static async restoreToAppStorage(context: common.Context): Promise<void> {
     const pref = await AppSettingsStore.getPreferences(context);
     const serverId = AppSettingsStore.activeServerId(context);
-    const normalizedCardFreq = AppSettingsStore.restoreFromPreferencesSync(pref, serverId);
+    const gestureMigrated = AppSettingsStore.needsGestureDefaultMigrationSync(pref);
+    const normalizedCardFreq = AppSettingsStore.restoreFromPreferencesSync(pref, serverId, gestureMigrated);
+    let dirty = false;
     if (normalizedCardFreq.length > 0) {
       await AppSettingsStore.putActiveValue(context, pref, AppSettingsKeys.SERVICE_CARD_UPDATE_FREQUENCY, normalizedCardFreq);
+      dirty = true;
+    }
+    if (gestureMigrated) {
+      await AppSettingsStore.persistGlobalGestureValues(pref);
+      dirty = true;
+    }
+    if (dirty) {
       await AppSettingsStore.flush(pref);
     }
   }
@@ -303,15 +324,59 @@ export class AppSettingsStore {
   static restoreToAppStorageSync(context: common.Context): void {
     const pref = AppSettingsStore.getPreferencesSync(context);
     const serverId = AppSettingsStore.activeServerId(context);
-    const normalizedCardFreq = AppSettingsStore.restoreFromPreferencesSync(pref, serverId);
-    if (normalizedCardFreq.length > 0) {
-      AppSettingsStore.putActiveValue(context, pref, AppSettingsKeys.SERVICE_CARD_UPDATE_FREQUENCY, normalizedCardFreq)
-        .then((): Promise<void> => AppSettingsStore.flush(pref))
+    const gestureMigrated = AppSettingsStore.needsGestureDefaultMigrationSync(pref);
+    const normalizedCardFreq = AppSettingsStore.restoreFromPreferencesSync(pref, serverId, gestureMigrated);
+    if (normalizedCardFreq.length > 0 || gestureMigrated) {
+      AppSettingsStore.persistRestoreMigrations(context, pref, normalizedCardFreq, gestureMigrated)
         .catch((): void => {});
     }
   }
 
-  private static restoreFromPreferencesSync(pref: preferences.Preferences, serverId: string): string {
+  private static async persistRestoreMigrations(
+    context: common.Context,
+    pref: preferences.Preferences,
+    normalizedCardFreq: string,
+    gestureMigrated: boolean
+  ): Promise<void> {
+    if (normalizedCardFreq.length > 0) {
+      await AppSettingsStore.putActiveValue(context, pref, AppSettingsKeys.SERVICE_CARD_UPDATE_FREQUENCY, normalizedCardFreq);
+    }
+    if (gestureMigrated) {
+      await AppSettingsStore.persistGlobalGestureValues(pref);
+    }
+    await AppSettingsStore.flush(pref);
+  }
+
+  private static async persistGlobalGestureValues(pref: preferences.Preferences): Promise<void> {
+    for (let i = 0; i < GESTURE_STORAGE_BINDINGS.length; i++) {
+      const binding = GESTURE_STORAGE_BINDINGS[i];
+      const current = AppStorage.get<string>(binding.storageKey) ?? GestureActionPresenter.defaultAction(binding.gestureKey);
+      await AppSettingsStore.putValue(pref, binding.prefKey, GestureActionPresenter.normalizeAction(current));
+    }
+    await AppSettingsStore.putValue(
+      pref,
+      AppSettingsKeys.GESTURE_DEFAULT_MIGRATION_VERSION,
+      AppSettingsStore.CURRENT_GESTURE_MIGRATION_VERSION
+    );
+  }
+
+  private static needsGestureDefaultMigrationSync(pref: preferences.Preferences): boolean {
+    try {
+      const version = AppSettingsValueCodec.numberField(
+        pref.getSync(AppSettingsKeys.GESTURE_DEFAULT_MIGRATION_VERSION, 0),
+        0
+      );
+      return version < AppSettingsStore.CURRENT_GESTURE_MIGRATION_VERSION;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  private static restoreFromPreferencesSync(
+    pref: preferences.Preferences,
+    serverId: string,
+    migrateGestureDefaults: boolean
+  ): string {
     AppSettingsStore.setAppStorage<string>(
       'serverNameOverride',
       AppSettingsValueCodec.stringField(AppSettingsStore.getValueSync(pref, serverId, AppSettingsKeys.SERVER_NAME_OVERRIDE, ''))
@@ -476,38 +541,13 @@ export class AppSettingsStore {
       'assistProbabilityCutoff',
       AppSettingsValueCodec.stringField(AppSettingsStore.getValueSync(pref, serverId, AppSettingsKeys.ASSIST_PROBABILITY_CUTOFF, ''))
     );
-    AppSettingsStore.setAppStorage<string>(
-      'gestureSwipeLeftTwoAction',
-      AppSettingsValueCodec.stringField(AppSettingsStore.getValueSync(pref, serverId, AppSettingsKeys.GESTURE_SWIPE_LEFT_TWO, 'none'))
-    );
-    AppSettingsStore.setAppStorage<string>(
-      'gestureSwipeLeftThreeAction',
-      AppSettingsValueCodec.stringField(AppSettingsStore.getValueSync(pref, serverId, AppSettingsKeys.GESTURE_SWIPE_LEFT_THREE, 'none'))
-    );
-    AppSettingsStore.setAppStorage<string>(
-      'gestureSwipeRightTwoAction',
-      AppSettingsValueCodec.stringField(AppSettingsStore.getValueSync(pref, serverId, AppSettingsKeys.GESTURE_SWIPE_RIGHT_TWO, 'none'))
-    );
-    AppSettingsStore.setAppStorage<string>(
-      'gestureSwipeRightThreeAction',
-      AppSettingsValueCodec.stringField(AppSettingsStore.getValueSync(pref, serverId, AppSettingsKeys.GESTURE_SWIPE_RIGHT_THREE, 'none'))
-    );
-    AppSettingsStore.setAppStorage<string>(
-      'gestureSwipeUpTwoAction',
-      AppSettingsValueCodec.stringField(AppSettingsStore.getValueSync(pref, serverId, AppSettingsKeys.GESTURE_SWIPE_UP_TWO, 'none'))
-    );
-    AppSettingsStore.setAppStorage<string>(
-      'gestureSwipeUpThreeAction',
-      AppSettingsValueCodec.stringField(AppSettingsStore.getValueSync(pref, serverId, AppSettingsKeys.GESTURE_SWIPE_UP_THREE, 'none'))
-    );
-    AppSettingsStore.setAppStorage<string>(
-      'gestureSwipeDownTwoAction',
-      AppSettingsValueCodec.stringField(AppSettingsStore.getValueSync(pref, serverId, AppSettingsKeys.GESTURE_SWIPE_DOWN_TWO, 'none'))
-    );
-    AppSettingsStore.setAppStorage<string>(
-      'gestureSwipeDownThreeAction',
-      AppSettingsValueCodec.stringField(AppSettingsStore.getValueSync(pref, serverId, AppSettingsKeys.GESTURE_SWIPE_DOWN_THREE, 'none'))
-    );
+    for (let i = 0; i < GESTURE_STORAGE_BINDINGS.length; i++) {
+      const binding = GESTURE_STORAGE_BINDINGS[i];
+      AppSettingsStore.setAppStorage<string>(
+        binding.storageKey,
+        AppSettingsStore.getGlobalGestureValueSync(pref, serverId, binding.prefKey, binding.gestureKey, migrateGestureDefaults)
+      );
+    }
     return serviceCardUpdateFrequency !== AppSettingsValueCodec.stringField(storedServiceCardUpdateFrequency)
       ? serviceCardUpdateFrequency
       : '';
@@ -606,6 +646,39 @@ export class AppSettingsStore {
       return preferences.getPreferencesSync(context, { name: AppSettingsKeys.PREFERENCES_NAME });
     } catch (error) {
       throw AppSettingsStore.errorFrom(error);
+    }
+  }
+
+  private static getGlobalGestureValueSync(
+    pref: preferences.Preferences,
+    serverId: string,
+    prefKey: string,
+    gestureKey: string,
+    migrateLegacyDefaults: boolean
+  ): string {
+    const defaultValue = GestureActionPresenter.defaultAction(gestureKey);
+    try {
+      let stored = '';
+      if (pref.hasSync(prefKey)) {
+        stored = AppSettingsValueCodec.stringField(pref.getSync(prefKey, defaultValue));
+      } else if (serverId.length > 0) {
+        const legacyKey = AppSettingsStore.scopedKey(serverId, prefKey);
+        if (pref.hasSync(legacyKey)) {
+          stored = AppSettingsValueCodec.stringField(pref.getSync(legacyKey, defaultValue));
+        }
+      } else {
+        return defaultValue;
+      }
+      if (stored.length === 0) {
+        return defaultValue;
+      }
+      const normalized = GestureActionPresenter.normalizeAction(stored);
+      if (migrateLegacyDefaults && normalized === 'none' && defaultValue !== 'none') {
+        return defaultValue;
+      }
+      return normalized;
+    } catch (_) {
+      return defaultValue;
     }
   }
 

@@ -29,6 +29,11 @@ export interface DashboardRuntimeCallbacks {
 }
 
 export class DashboardRuntimeService {
+  private static readonly FRONTEND_DIALOG_SELECTOR: string =
+    'ha-dialog,ha-wa-dialog,ha-adaptive-dialog,ha-bottom-sheet,mwc-dialog,wa-dialog,dialog';
+  private static readonly IGNORED_OVERLAY_TAG_CHECK: string =
+    `tag==='home-assistant-main'||tag==='notification-manager'||tag==='style'||tag==='link'||tag==='ha-snowflakes'`;
+
   static openDashboard(state: DashboardRuntimeState, callbacks: DashboardRuntimeCallbacks): void {
     const baseUrl = UrlService.normalizeBaseUrl(state.haBaseUrl);
     state.dashboardUrl = UrlService.buildDashboardUrl(baseUrl);
@@ -117,18 +122,53 @@ export class DashboardRuntimeService {
 
   private static frontendUrlObserverScript(): string {
     return `(function(){` +
-      `if(window.__haHarmonyUrlObserverInstalled){return;}` +
+      `if(window.__haHarmonyUrlObserverInstalled){` +
+      `if(typeof window.__haHarmonyNotifyOverlayState==='function'){window.__haHarmonyNotifyOverlayState();}` +
+      `return;` +
+      `}` +
       `window.__haHarmonyUrlObserverInstalled=true;` +
-      `window.__haHarmonyLastUrl='';` +
-      `window.__haHarmonyLastDashboardView='';` +
-      `function isDashboardView(){` +
+      `window.__haHarmonyLastStateKey='';` +
+      `function hasHistoryDialog(){` +
+      `try{var st=history.state;return !!(st&&(st.dialog||st.open));}catch(e){return false;}` +
+      `}` +
+      `function isDialogElementOpen(el){` +
+      `if(!el){return false;}` +
+      `if(el.open===true||el.hasAttribute('open')||el._open===true||el._opened===true){return true;}` +
+      `if(el.shadowRoot){` +
+      `var inner=el.shadowRoot.querySelectorAll('${DashboardRuntimeService.FRONTEND_DIALOG_SELECTOR}');` +
+      `for(var j=0;j<inner.length;j++){` +
+      `if(inner[j].open===true||inner[j].hasAttribute('open')){return true;}` +
+      `}` +
+      `}` +
+      `return false;` +
+      `}` +
+      `function hasFrontendOverlay(){` +
       `try{` +
+      `var ha=document.querySelector('home-assistant');` +
+      `var main=ha&&ha.shadowRoot?ha.shadowRoot.querySelector('home-assistant-main'):null;` +
+      `var drawer=main&&main.shadowRoot?main.shadowRoot.querySelector('ha-drawer'):null;` +
+      `if(drawer&&drawer.type==='modal'&&(drawer.open===true||drawer.hasAttribute('open'))){return true;}` +
+      `if(ha&&ha.shadowRoot){` +
+      `var children=ha.shadowRoot.children;` +
+      `for(var i=0;i<children.length;i++){` +
+      `var el=children[i];` +
+      `var tag=String(el.tagName||'').toLowerCase();` +
+      `if(${DashboardRuntimeService.IGNORED_OVERLAY_TAG_CHECK}){continue;}` +
+      `if(isDialogElementOpen(el)){return true;}` +
+      `}` +
+      `}` +
+      `if(document.body&&document.body.querySelector('dialog[open]')){return true;}` +
+      `return false;` +
+      `}catch(e){return false;}` +
+      `}` +
+      `function isDashboardView(historyDialog,frontendOverlay){` +
+      `try{` +
+      `if(historyDialog||frontendOverlay){return false;}` +
       `var ha=document.querySelector('home-assistant');` +
       `var hass=ha&&ha.hass;` +
       `var panelUrl=hass&&hass.panelUrl||'';` +
       `var panel=panelUrl&&hass.panels?hass.panels[panelUrl]:null;` +
       `if(!panel||(panel.component_name!=='lovelace'&&panel.component_name!=='home')){return false;}` +
-      `if(history.state&&history.state.dialog==='ha-more-info-dialog'){return false;}` +
       `var path=String(location.pathname||'');` +
       `while(path.indexOf('/')===0){path=path.substring(1);}` +
       `while(path.length>0&&path.charAt(path.length-1)==='/'){path=path.substring(0,path.length-1);}` +
@@ -136,26 +176,106 @@ export class DashboardRuntimeService {
       `return segmentCount<=2;` +
       `}catch(e){return false;}` +
       `}` +
-      `function notify(){` +
-      `var url=String(location.href||'');` +
-      `var dashboardView=isDashboardView();` +
-      `var dashboardViewKey=dashboardView?'1':'0';` +
-      `if(!url||(url===window.__haHarmonyLastUrl&&dashboardViewKey===window.__haHarmonyLastDashboardView)){return;}` +
-      `window.__haHarmonyLastUrl=url;` +
-      `window.__haHarmonyLastDashboardView=dashboardViewKey;` +
-      `try{externalApp.externalBus(JSON.stringify({type:'harmony_url_changed',payload:{url:url,isDashboardView:dashboardView}}));}catch(e){}` +
+      `function scheduleNotify(){setTimeout(notify,0);setTimeout(notify,80);}` +
+      `function ensureDomObservers(){` +
+      `try{` +
+      `var ha=document.querySelector('home-assistant');` +
+      `if(ha&&!ha.__haHarmonyEventObserved){` +
+      `ha.__haHarmonyEventObserved=true;` +
+      `ha.addEventListener('show-dialog',scheduleNotify,true);` +
+      `ha.addEventListener('dialog-closed',scheduleNotify,true);` +
+      `ha.addEventListener('closed',scheduleNotify,true);` +
+      `ha.addEventListener('opened-changed',scheduleNotify,true);` +
+      `ha.addEventListener('hass-toggle-menu',scheduleNotify,true);` +
+      `ha.addEventListener('hass-drawer-closed',scheduleNotify,true);` +
       `}` +
+      `if(ha&&ha.shadowRoot&&!ha.shadowRoot.__haHarmonyMutObserved){` +
+      `ha.shadowRoot.__haHarmonyMutObserved=true;` +
+      `new MutationObserver(scheduleNotify).observe(ha.shadowRoot,{childList:true,subtree:true,attributes:true,attributeFilter:['open']});` +
+      `}` +
+      `var main=ha&&ha.shadowRoot?ha.shadowRoot.querySelector('home-assistant-main'):null;` +
+      `var drawer=main&&main.shadowRoot?main.shadowRoot.querySelector('ha-drawer'):null;` +
+      `if(drawer&&!drawer.__haHarmonyDrawerObserved){` +
+      `drawer.__haHarmonyDrawerObserved=true;` +
+      `new MutationObserver(scheduleNotify).observe(drawer,{attributes:true,attributeFilter:['open','type']});` +
+      `}` +
+      `}catch(e){}` +
+      `}` +
+      `function notify(){` +
+      `ensureDomObservers();` +
+      `var url=String(location.href||'');` +
+      `var historyDialog=hasHistoryDialog();` +
+      `var frontendOverlay=hasFrontendOverlay();` +
+      `var dashboardView=isDashboardView(historyDialog,frontendOverlay);` +
+      `var stateKey=url+'|'+(dashboardView?'1':'0')+'|'+(historyDialog?'1':'0')+'|'+(frontendOverlay?'1':'0');` +
+      `if(!url||stateKey===window.__haHarmonyLastStateKey){return;}` +
+      `window.__haHarmonyLastStateKey=stateKey;` +
+      `try{externalApp.externalBus(JSON.stringify({type:'harmony_url_changed',payload:{url:url,isDashboardView:dashboardView,hasHistoryDialog:historyDialog,hasFrontendOverlay:frontendOverlay}}));}catch(e){}` +
+      `}` +
+      `window.__haHarmonyNotifyOverlayState=notify;` +
       `function wrap(name){` +
       `var original=history[name];` +
       `if(typeof original!=='function'||original.__haHarmonyWrapped){return;}` +
-      `history[name]=function(){var result=original.apply(this,arguments);setTimeout(notify,0);return result;};` +
+      `history[name]=function(){var result=original.apply(this,arguments);scheduleNotify();return result;};` +
       `history[name].__haHarmonyWrapped=true;` +
       `}` +
       `wrap('pushState');wrap('replaceState');` +
-      `window.addEventListener('popstate',notify,true);` +
-      `window.addEventListener('hashchange',notify,true);` +
-      `setInterval(notify,1000);` +
+      `window.addEventListener('popstate',scheduleNotify,true);` +
+      `window.addEventListener('hashchange',scheduleNotify,true);` +
+      `setInterval(notify,300);` +
       `notify();` +
+      `})();`;
+  }
+
+  static dismissFrontendOverlayScript(): string {
+    return `(function(){` +
+      `try{` +
+      `var st=history.state;` +
+      `if(st&&(st.dialog||st.open)){` +
+      `history.back();` +
+      `setTimeout(function(){if(typeof window.__haHarmonyNotifyOverlayState==='function'){window.__haHarmonyNotifyOverlayState();}},80);` +
+      `return;` +
+      `}` +
+      `var ha=document.querySelector('home-assistant');` +
+      `if(ha&&ha.shadowRoot){` +
+      `var children=ha.shadowRoot.children;` +
+      `for(var i=children.length-1;i>=0;i--){` +
+      `var el=children[i];` +
+      `var tag=String(el.tagName||'').toLowerCase();` +
+      `if(${DashboardRuntimeService.IGNORED_OVERLAY_TAG_CHECK}){continue;}` +
+      `var openInner=null;` +
+      `if(el.shadowRoot){` +
+      `var inner=el.shadowRoot.querySelectorAll('${DashboardRuntimeService.FRONTEND_DIALOG_SELECTOR}');` +
+      `for(var j=inner.length-1;j>=0;j--){` +
+      `if(inner[j].open===true||inner[j].hasAttribute('open')){openInner=inner[j];break;}` +
+      `}` +
+      `}` +
+      `if(openInner||el.open===true||el.hasAttribute('open')||el._open===true||el._opened===true){` +
+      `if(typeof el.closeDialog==='function'){el.closeDialog();}` +
+      `else if(openInner&&typeof openInner.closeDialog==='function'){openInner.closeDialog();}` +
+      `else if(openInner&&typeof openInner.close==='function'){openInner.close();}` +
+      `else if(openInner){openInner.open=false;}` +
+      `else if(typeof el.close==='function'){el.close();}` +
+      `else{el.open=false;}` +
+      `var esc=new KeyboardEvent('keydown',{key:'Escape',code:'Escape',keyCode:27,which:27,bubbles:true,cancelable:true});` +
+      `(document.activeElement||el||document).dispatchEvent(esc);` +
+      `setTimeout(function(){if(typeof window.__haHarmonyNotifyOverlayState==='function'){window.__haHarmonyNotifyOverlayState();}},80);` +
+      `return;` +
+      `}` +
+      `}` +
+      `}` +
+      `var main=ha&&ha.shadowRoot?ha.shadowRoot.querySelector('home-assistant-main'):null;` +
+      `var drawer=main&&main.shadowRoot?main.shadowRoot.querySelector('ha-drawer'):null;` +
+      `if(drawer&&drawer.type==='modal'&&(drawer.open===true||drawer.hasAttribute('open'))){` +
+      `main.dispatchEvent(new CustomEvent('hass-toggle-menu',{detail:{open:false},bubbles:true,composed:true}));` +
+      `drawer.open=false;` +
+      `setTimeout(function(){if(typeof window.__haHarmonyNotifyOverlayState==='function'){window.__haHarmonyNotifyOverlayState();}},80);` +
+      `return;` +
+      `}` +
+      `var nativeDialog=document.body?document.body.querySelector('dialog[open]'):null;` +
+      `if(nativeDialog&&typeof nativeDialog.close==='function'){nativeDialog.close();}` +
+      `setTimeout(function(){if(typeof window.__haHarmonyNotifyOverlayState==='function'){window.__haHarmonyNotifyOverlayState();}},80);` +
+      `}catch(e){}` +
       `})();`;
   }
 

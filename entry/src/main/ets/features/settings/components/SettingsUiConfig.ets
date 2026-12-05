@@ -51,6 +51,8 @@ export class SettingsUiConfig {
   static readonly cardButtonRadius: number = 24;
   static readonly iconReservedWidth: number = 56;
   static readonly dividerInsetLeft: number = 68;
+  static readonly dividerInsetNoIconLeft: number = 12;
+  static readonly dividerInsetRadioLeft: number = 62;
   static readonly dividerInsetRight: number = 12;
   static readonly cardShadowColor: string = HaColors.SETTINGS_CARD_SHADOW;
   static readonly brandColor: string = HaColors.BRAND;
@@ -85,8 +87,8 @@ export class SettingsUiConfig {
     return { left: 12, right: 12, top: 4, bottom: 0 };
   }
 
-  static dividerPadding(): SettingsPadding {
-    return { left: SettingsUiConfig.dividerInsetLeft, right: SettingsUiConfig.dividerInsetRight };
+  static dividerPadding(insetLeft: number = SettingsUiConfig.dividerInsetLeft): SettingsPadding {
+    return { left: insetLeft, right: SettingsUiConfig.dividerInsetRight };
   }
 
   static pressedBackground(isDark: boolean): string {
