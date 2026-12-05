@@ -50,6 +50,7 @@ export interface AppSettingsKeySet {
   GESTURE_SWIPE_UP_THREE: string;
   GESTURE_SWIPE_DOWN_TWO: string;
   GESTURE_SWIPE_DOWN_THREE: string;
+  GESTURE_DEFAULT_MIGRATION_VERSION: string;
 }
 
 export const AppSettingsKeys: AppSettingsKeySet = {
@@ -103,7 +104,8 @@ export const AppSettingsKeys: AppSettingsKeySet = {
   GESTURE_SWIPE_UP_TWO: 'gesture_swipe_up_two',
   GESTURE_SWIPE_UP_THREE: 'gesture_swipe_up_three',
   GESTURE_SWIPE_DOWN_TWO: 'gesture_swipe_down_two',
-  GESTURE_SWIPE_DOWN_THREE: 'gesture_swipe_down_three'
+  GESTURE_SWIPE_DOWN_THREE: 'gesture_swipe_down_three',
+  GESTURE_DEFAULT_MIGRATION_VERSION: 'gesture_default_migration_version'
 };
 
 export const AppSettingsScopedKeys: string[] = [
@@ -148,13 +150,5 @@ export const AppSettingsScopedKeys: string[] = [
   AppSettingsKeys.ASSIST_WAKE_DETECTION_ENABLED,
   AppSettingsKeys.ASSIST_WAKE_DETECTION_USER_SET,
   AppSettingsKeys.ASSIST_WAKE_WORD,
-  AppSettingsKeys.ASSIST_PROBABILITY_CUTOFF,
-  AppSettingsKeys.GESTURE_SWIPE_LEFT_TWO,
-  AppSettingsKeys.GESTURE_SWIPE_LEFT_THREE,
-  AppSettingsKeys.GESTURE_SWIPE_RIGHT_TWO,
-  AppSettingsKeys.GESTURE_SWIPE_RIGHT_THREE,
-  AppSettingsKeys.GESTURE_SWIPE_UP_TWO,
-  AppSettingsKeys.GESTURE_SWIPE_UP_THREE,
-  AppSettingsKeys.GESTURE_SWIPE_DOWN_TWO,
-  AppSettingsKeys.GESTURE_SWIPE_DOWN_THREE
+  AppSettingsKeys.ASSIST_PROBABILITY_CUTOFF
 ];

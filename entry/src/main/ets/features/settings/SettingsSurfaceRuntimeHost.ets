@@ -3,9 +3,7 @@ import { CompanionSettingsHost } from './CompanionSettingsHost';
 import { ServerSettingsPage } from './ServerSettingsPage';
 import { SettingsDetailHost } from './SettingsDetailHost';
 import { AppRoute } from '../../app/AppRoute';
-import { CompanionSettingsData, GestureSettingGroup, SettingChoiceGroup } from './CompanionSettingsData';
 import { SettingsChoiceRuntimeService, SettingsChoiceRuntimeState } from './SettingsChoiceRuntimeService';
-import { Localization } from '../../shared/i18n/Localization';
 import { CompanionChoiceDialog } from './CompanionChoiceDialog';
 import { SettingsDialogUiConfig } from './components/SettingsDialogUiConfig';
 
@@ -188,7 +186,6 @@ export struct SettingsDetailSurfaceHost {
   @Prop wifiSsids: string[] = [];
   @Prop ssidInput: string = '';
   @Prop prioritizeInternal: boolean = false;
-  @Prop gestureGroups: GestureSettingGroup[] = [];
   @Prop screenOrientation: string = 'system';
   @Prop pageZoomLevel: string = '100';
   @Prop appLanguage: string = 'default';
@@ -201,9 +198,7 @@ export struct SettingsDetailSurfaceHost {
   @Prop assistWakeWordStatusText: string = '';
   @Prop assistProbabilityCutoffStatusText: string = '';
 
-  gestureActionValue: (key: string) => string = () => '';
   onRoute: (route: number) => void = () => {};
-  onSetDetailHeader: (key: string, title: string) => void = () => {};
   onToggleAssistWakeDetection: (value: boolean) => void = () => {};
   onOpenAssistProbabilityCutoff: () => void = () => {};
   onOpenDashboard: () => void = () => {};
@@ -211,7 +206,6 @@ export struct SettingsDetailSurfaceHost {
   onAddSsid: () => void = () => {};
   onRemoveSsid: (value: string) => void = () => {};
   onPrioritizeChange: (value: boolean) => void = () => {};
-  onSelectGestureAction: (key: string, value: string) => void = () => {};
   onSelectChoice: (key: string, value: string) => void = () => {};
   onTextChange: (value: string) => void = () => {};
   onOptionChange: (value: string) => void = () => {};
@@ -233,7 +227,6 @@ export struct SettingsDetailSurfaceHost {
       wifiSsids: this.wifiSsids,
       ssidInput: this.ssidInput,
       prioritizeInternal: this.prioritizeInternal,
-      gestureGroups: this.gestureGroups,
       screenOrientation: this.screenOrientation,
       pageZoomLevel: this.pageZoomLevel,
       appLanguage: this.appLanguage,
@@ -245,15 +238,11 @@ export struct SettingsDetailSurfaceHost {
       assistWakeWordModelsJson: this.assistWakeWordModelsJson,
       assistWakeWordStatusText: this.assistWakeWordStatusText,
       assistProbabilityCutoffStatusText: this.assistProbabilityCutoffStatusText,
-      gestureActionValue: this.gestureActionValue,
       onBackToServer: (): void => {
         this.onRoute(AppRoute.SERVER_SETTINGS);
       },
       onBackToCompanion: (): void => {
         this.onRoute(AppRoute.COMPANION_SETTINGS);
-      },
-      onBackToGestures: (): void => {
-        this.onSetDetailHeader('display_gestures', Localization.t('settings_gestures'));
       },
       onToggleAssistWakeDetection: this.onToggleAssistWakeDetection,
       onOpenAssistProbabilityCutoff: this.onOpenAssistProbabilityCutoff,
@@ -262,13 +251,6 @@ export struct SettingsDetailSurfaceHost {
       onAddSsid: this.onAddSsid,
       onRemoveSsid: this.onRemoveSsid,
       onPrioritizeChange: this.onPrioritizeChange,
-      onOpenGesture: (key: string): void => {
-        this.onSetDetailHeader(`gesture_action_${key}`, CompanionSettingsData.gestureTitle(key));
-      },
-      onSelectGestureAction: (key: string, value: string): void => {
-        this.onSelectGestureAction(key, value);
-        this.onSetDetailHeader('display_gestures', Localization.t('settings_gestures'));
-      },
       onSelectChoice: this.onSelectChoice,
       onTextChange: this.onTextChange,
       onOptionChange: this.onOptionChange,

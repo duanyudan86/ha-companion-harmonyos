@@ -60,6 +60,7 @@ export struct SettingsContentRow {
     }
     .width('100%')
     .constraintSize({ minHeight: this.minHeight })
+    .borderRadius(SettingsUiConfig.rowRadius)
     .padding(SettingsUiConfig.rowPadding())
     .alignItems(VerticalAlign.Center)
     .backgroundColor(this.rowBackground())

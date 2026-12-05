@@ -110,7 +110,12 @@ export class AppNavigationRuntimeService {
         state.settingsDetailTitle = Localization.t('settings_gestures');
         return true;
       }
-      state.step = state.settingsDetailKey.startsWith('server_') ? AppRoute.SERVER_SETTINGS : AppRoute.COMPANION_SETTINGS;
+      const nextRoute = state.settingsDetailKey.startsWith('server_')
+        ? AppRoute.SERVER_SETTINGS
+        : AppRoute.COMPANION_SETTINGS;
+      state.settingsDetailKey = '';
+      state.settingsDetailTitle = '';
+      state.step = nextRoute;
       return true;
     }
     if (state.step === AppRoute.SERVER_SETTINGS) {

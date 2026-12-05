@@ -6,6 +6,7 @@ import { UrlGuardResult } from '../../models/UrlGuardResult';
 import { ExternalAppProxy } from './ExternalAppProxy';
 import { DashboardWebBridge } from './DashboardWebBridge';
 import { DashboardConnectionErrorDialog } from './DashboardConnectionErrorDialog';
+import { DashboardGestureService } from './DashboardGestureService';
 import { DashboardNoticeService } from './DashboardNoticeService';
 import { DashboardRuntimeService } from './DashboardRuntimeService';
 import { Localization } from '../../shared/i18n/Localization';
@@ -62,6 +63,7 @@ export struct DashboardPage {
   onConnectionError: () => void = () => {};
   onConnectionLoadStarted: () => void = () => {};
   onMessage: (message: string) => void = () => {};
+  onSwipeGesture: (direction: string, fingers: number) => void = () => {};
   onUrlGuard: (url: string) => UrlGuardResult = () => {
     return {
       intercept: false,
@@ -78,6 +80,9 @@ export struct DashboardPage {
   private dashboardNoticeToken: number = 0;
   private dashboardNoticeStateLoaded: boolean = false;
   private dashboardNoticeAcknowledged: boolean = false;
+  private maxActiveTouchCount: number = 0;
+  private lastMultiFingerGestureAt: number = 0;
+  private lastMultiFingerDispatchAt: number = 0;
   @State private dashboardNoticeVisible: boolean = false;
   @State private startupPageZoomLevel: string = '100';
 
@@ -646,6 +651,49 @@ export struct DashboardPage {
     DashboardRuntimeService.navigateDashboardView(this.controller, direction);
   }
 
+  private trackTouchPointers(event: TouchEvent): void {
+    const count = event.touches.length;
+    if (event.type === TouchType.Down) {
+      if (count <= 1) {
+        this.maxActiveTouchCount = 1;
+      } else if (count > this.maxActiveTouchCount) {
+        this.maxActiveTouchCount = count;
+      }
+      return;
+    }
+    if (event.type === TouchType.Move && count > this.maxActiveTouchCount) {
+      this.maxActiveTouchCount = count;
+    }
+  }
+
+  private handleMultiFingerPanEnd(event: GestureEvent, fingers: number): void {
+    if (!this.isActiveDashboard) {
+      return;
+    }
+    if (fingers === 2 && this.maxActiveTouchCount >= 3) {
+      return;
+    }
+    if (fingers === 3 && this.maxActiveTouchCount < 3) {
+      return;
+    }
+    const now = Date.now();
+    this.lastMultiFingerGestureAt = now;
+    if (now - this.lastMultiFingerDispatchAt < 300) {
+      return;
+    }
+    const direction = DashboardGestureService.detectSwipeDirection(
+      event.offsetX,
+      event.offsetY,
+      event.velocityX,
+      event.velocityY
+    );
+    if (direction.length === 0) {
+      return;
+    }
+    this.lastMultiFingerDispatchAt = now;
+    this.onSwipeGesture(direction, fingers);
+  }
+
   private startupPageZoomPercent(): number {
     const zoomLevel = Number(this.startupPageZoomLevel);
     return Number.isFinite(zoomLevel) && zoomLevel > 0 ? zoomLevel : 100;
@@ -823,13 +871,36 @@ export struct DashboardPage {
     )
     .padding({ top: this.topPadding() })
     .backgroundColor(HaTheme.background(this.isDarkTheme))
+    .onTouch((event: TouchEvent) => {
+      this.trackTouchPointers(event);
+    })
     .parallelGesture(
-      PanGesture({ direction: PanDirection.Horizontal, fingers: 1, distance: 24 })
-        .onActionEnd((event: GestureEvent) => {
-          if (event.offsetX > 60 || event.offsetX < -60) {
-            this.navigateDashboardView(event.offsetX < 0 ? 1 : -1);
-          }
-        })
+      GestureGroup(
+        GestureMode.Parallel,
+        PanGesture({ direction: PanDirection.All, fingers: 3, distance: 24 })
+          .onActionStart(() => {
+            this.lastMultiFingerGestureAt = Date.now();
+          })
+          .onActionEnd((event: GestureEvent) => {
+            this.handleMultiFingerPanEnd(event, 3);
+          }),
+        PanGesture({ direction: PanDirection.All, fingers: 2, distance: 24 })
+          .onActionStart(() => {
+            this.lastMultiFingerGestureAt = Date.now();
+          })
+          .onActionEnd((event: GestureEvent) => {
+            this.handleMultiFingerPanEnd(event, 2);
+          }),
+        PanGesture({ direction: PanDirection.Horizontal, fingers: 1, distance: 24 })
+          .onActionEnd((event: GestureEvent) => {
+            if (this.maxActiveTouchCount > 1 || Date.now() - this.lastMultiFingerGestureAt < 350) {
+              return;
+            }
+            if (event.offsetX > 60 || event.offsetX < -60) {
+              this.navigateDashboardView(event.offsetX < 0 ? 1 : -1);
+            }
+          })
+      )
     )
   }
 }

@@ -65,6 +65,7 @@ export interface AppSettingsRuntimeTarget extends SettingsSectionRuntimeState, G
   openDashboard(): void;
   returnToDashboardFromSettings(): void;
   refreshHomeNetworkStatus(): void;
+  openExternalUrl(url: string): void;
 }
 
 export class AppSettingsRuntimeService {
@@ -87,7 +88,7 @@ export class AppSettingsRuntimeService {
     if (route !== AppRoute.SETTINGS_DETAIL) {
       return '';
     }
-    if (detailKey === 'display_gestures') {
+    if (detailKey === 'display_gestures' || detailKey.startsWith('gesture_action_')) {
       return 'open_display_gestures';
     }
     if (detailKey === 'display_orientation') {
@@ -165,6 +166,10 @@ export class AppSettingsRuntimeService {
       onBackToHaSettings: (): void => target.returnToHaSettingsPage(),
       onRoute: (route: number): void => {
         target.step = route;
+        if (route === AppRoute.COMPANION_SETTINGS || route === AppRoute.SERVER_SETTINGS) {
+          target.settingsDetailKey = '';
+          target.settingsDetailTitle = '';
+        }
       },
       onOpen: (item: SettingsItem): void => {
         SettingsInteractionRuntimeService.openSettingsItem(
@@ -284,6 +289,9 @@ export class AppSettingsRuntimeService {
       },
       onHelp: (): void => {
         target.message = 'https://companion.home-assistant.io/docs/notifications/notification-local';
+      },
+      onOpenHelpUrl: (url: string): void => {
+        target.openExternalUrl(url);
       }
     };
   }

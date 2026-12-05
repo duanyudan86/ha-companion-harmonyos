@@ -135,16 +135,22 @@ export class CompanionSettingsData {
     const navigationOptions: SettingChoiceOption[] = [
       { value: 'navigate_forward', title: Localization.t('gesture_next_page'), summary: '' },
       { value: 'navigate_dashboard', title: Localization.t('gesture_default_dashboard'), summary: '' },
-      { value: 'navigate_reload', title: Localization.t('gesture_reload_page'), summary: '' }
+      { value: 'navigate_reload', title: Localization.t('gesture_reload_page'), summary: '' },
+      { value: 'navigate_open_in_browser', title: Localization.t('gesture_open_in_browser'), summary: '' }
+    ];
+    const serverOptions: SettingChoiceOption[] = [
+      { value: 'server_list', title: Localization.t('gesture_server_list'), summary: '' },
+      { value: 'server_next', title: Localization.t('gesture_next_server'), summary: '' },
+      { value: 'server_previous', title: Localization.t('gesture_previous_server'), summary: '' }
     ];
     const appOptions: SettingChoiceOption[] = [
-      { value: 'open_app_settings', title: Localization.t('gesture_open_app_settings'), summary: '' },
-      { value: 'open_app_developer', title: Localization.t('gesture_open_troubleshooting'), summary: '' }
+      { value: 'open_app_settings', title: Localization.t('gesture_open_app_settings'), summary: '' }
     ];
     const groups: SettingChoiceGroup[] = [
       { title: '', options: noneOptions },
       { title: 'Home Assistant', options: frontendOptions },
       { title: Localization.t('gesture_navigation'), options: navigationOptions },
+      { title: Localization.t('gesture_server'), options: serverOptions },
       { title: Localization.t('gesture_app'), options: appOptions }
     ];
     return groups;

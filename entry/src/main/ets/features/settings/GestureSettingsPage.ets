@@ -1,14 +1,9 @@
 import { HaTheme } from '../../shared/theme/HaTheme';
-import { Localization } from '../../shared/i18n/Localization';
 import { GestureSettingGroup, GestureSettingItem } from './CompanionSettingsData';
 import { SettingsBoundary } from './components/SettingsBoundary';
 import { SettingsCategory } from './components/SettingsCategory';
 import { SettingsContentRow } from './components/SettingsContentRow';
 import { SettingsUiConfig } from './components/SettingsUiConfig';
-import {
-  HdsNavigation,
-  HdsNavigationTitleMode
-} from '@kit.UIDesignKit';
 
 @Component
 export struct GestureSettingsPage {
@@ -17,9 +12,19 @@ export struct GestureSettingsPage {
   @Prop contentMaxWidth: number = SettingsUiConfig.contentMaxWidth;
   @StorageLink('appResolvedDark') appResolvedDark: boolean = false;
   private scroller: Scroller = new Scroller();
-  onBack: () => void = () => {};
   onOpenGesture: (key: string) => void = () => {};
-  onSwipeBack: () => void = () => {};
+
+  private groupRenderKey(group: GestureSettingGroup): string {
+    const parts: string[] = [group.title];
+    for (let i = 0; i < group.items.length; i += 1) {
+      parts.push(`${group.items[i].key}=${group.items[i].summary}`);
+    }
+    return parts.join('|');
+  }
+
+  private itemRenderKey(item: GestureSettingItem): string {
+    return `${item.key}:${item.title}:${item.summary}`;
+  }
 
   @Builder
   private renderGestureItem(item: GestureSettingItem): void {
@@ -40,12 +45,13 @@ export struct GestureSettingsPage {
       ForEach(group.items, (item: GestureSettingItem, index?: number) => {
         this.renderGestureItem(item)
         if ((index ?? 0) < group.items.length - 1) {
-          SettingsBoundary()
+          SettingsBoundary({ insetLeft: SettingsUiConfig.dividerInsetNoIconLeft })
         }
-      }, (item: GestureSettingItem) => item.key)
+      }, (item: GestureSettingItem) => this.itemRenderKey(item))
     }
     .width('100%')
     .borderRadius(SettingsUiConfig.groupRadius)
+    .clip(true)
     .backgroundColor(HaTheme.surface(this.appResolvedDark))
     .shadow(SettingsUiConfig.groupShadow())
     .padding(SettingsUiConfig.groupPadding)
@@ -82,7 +88,7 @@ export struct GestureSettingsPage {
           this.renderGestureGroup(group)
         }
         .width('100%')
-      }, (group: GestureSettingGroup) => group.title)
+      }, (group: GestureSettingGroup) => this.groupRenderKey(group))
     }
     .padding(SettingsUiConfig.listPadding())
     .layoutWeight(1)
@@ -98,23 +104,12 @@ export struct GestureSettingsPage {
   }
 
   build() {
-    HdsNavigation() {
+    Column() {
       this.renderPageContent()
     }
     .width('100%')
     .height('100%')
+    .alignItems(HorizontalAlign.Center)
     .backgroundColor(HaTheme.groupedBackground(this.appResolvedDark))
-    .titleBar(SettingsUiConfig.titleBar(Localization.t('settings_gestures'), this.onBack, this.appResolvedDark))
-    .bindToScrollable([this.scroller])
-    .mode(NavigationMode.Stack)
-    .titleMode(HdsNavigationTitleMode.MINI)
-    .gesture(
-      PanGesture({ direction: PanDirection.Horizontal, distance: 24 })
-        .onActionEnd((event: GestureEvent) => {
-          if (event.offsetX > 60 || event.offsetX < -60) {
-            this.onSwipeBack();
-          }
-        })
-    )
   }
 }

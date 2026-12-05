@@ -18,6 +18,8 @@ const DEFAULT_WEB_RUNTIME_SNAPSHOT: AppWebRuntimeSnapshot = {
   dashboardConnectionErrorVisible: false,
   dashboardLoadingVisible: false,
   dashboardAuthProvided: false,
+  serverSwitcherVisible: false,
+  serverOptions: [],
   pageZoomLevel: '100',
   pinchToZoomEnabled: false,
   autoPlayVideoEnabled: false,
@@ -43,6 +45,9 @@ const DEFAULT_WEB_RUNTIME_ACTIONS: AppWebRuntimeActions = {
   onOpenDashboardSecuritySettings: () => {},
   onChangeDashboardSecurityLevel: () => {},
   onConfigureDashboardHomeNetwork: () => {},
+  onDashboardGesture: () => {},
+  onSelectServerFromSwitcher: () => {},
+  onCloseServerSwitcher: () => {},
   onMessage: () => {}
 };
 
@@ -68,6 +73,8 @@ export struct AppWebRuntimeCoordinatorHost {
       dashboardConnectionErrorVisible: this.snapshot.dashboardConnectionErrorVisible,
       dashboardLoadingVisible: this.snapshot.dashboardLoadingVisible,
       dashboardAuthProvided: this.snapshot.dashboardAuthProvided,
+      serverSwitcherVisible: this.snapshot.serverSwitcherVisible,
+      serverOptions: this.snapshot.serverOptions,
       pageZoomLevel: this.snapshot.pageZoomLevel,
       pinchToZoomEnabled: this.snapshot.pinchToZoomEnabled,
       autoPlayVideoEnabled: this.snapshot.autoPlayVideoEnabled,
@@ -92,6 +99,9 @@ export struct AppWebRuntimeCoordinatorHost {
       onOpenDashboardSecuritySettings: this.actions.onOpenDashboardSecuritySettings,
       onChangeDashboardSecurityLevel: this.actions.onChangeDashboardSecurityLevel,
       onConfigureDashboardHomeNetwork: this.actions.onConfigureDashboardHomeNetwork,
+      onDashboardGesture: this.actions.onDashboardGesture,
+      onSelectServerFromSwitcher: this.actions.onSelectServerFromSwitcher,
+      onCloseServerSwitcher: this.actions.onCloseServerSwitcher,
       onMessage: this.actions.onMessage
     })
   }

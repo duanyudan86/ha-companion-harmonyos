@@ -20,7 +20,10 @@ import { SettingsSummaryService } from '../features/settings/SettingsSummaryServ
 import { SettingsRouteService } from '../features/settings/SettingsRouteService';
 import { SettingsChoiceRuntimeService } from '../features/settings/SettingsChoiceRuntimeService';
 import { SettingsInteractionRuntimeService } from '../features/settings/SettingsInteractionRuntimeService';
+import { GestureActionPresenter } from '../features/settings/GestureActionPresenter';
+import { GestureRuntimeService } from '../features/settings/GestureRuntimeService';
 import { ExternalAppProxy } from '../features/dashboard/ExternalAppProxy';
+import { DashboardGestureService } from '../features/dashboard/DashboardGestureService';
 import { DashboardRuntimeService } from '../features/dashboard/DashboardRuntimeService';
 import { ConnectionError } from '../features/connection/ConnectionErrorModels';
 import { AppLockRuntimeService } from '../features/security/AppLockRuntimeService';
@@ -223,14 +226,14 @@ export struct AppRuntimeHost {
   @StorageLink('assistProbabilityCutoffStatusText') assistProbabilityCutoffStatusText: string = '';
   @StorageLink('notificationUnreadCount') @Watch('onNotificationUnreadCountChanged') notificationUnreadCount: number = 0;
   @StorageLink('appResolvedDark') appResolvedDark: boolean = false;
-  @StorageLink('gestureSwipeLeftTwoAction') @Watch('onAppSettingChanged') gestureSwipeLeftTwoAction: string = 'none';
-  @StorageLink('gestureSwipeLeftThreeAction') @Watch('onAppSettingChanged') gestureSwipeLeftThreeAction: string = 'none';
-  @StorageLink('gestureSwipeRightTwoAction') @Watch('onAppSettingChanged') gestureSwipeRightTwoAction: string = 'none';
-  @StorageLink('gestureSwipeRightThreeAction') @Watch('onAppSettingChanged') gestureSwipeRightThreeAction: string = 'none';
-  @StorageLink('gestureSwipeUpTwoAction') @Watch('onAppSettingChanged') gestureSwipeUpTwoAction: string = 'none';
-  @StorageLink('gestureSwipeUpThreeAction') @Watch('onAppSettingChanged') gestureSwipeUpThreeAction: string = 'none';
-  @StorageLink('gestureSwipeDownTwoAction') @Watch('onAppSettingChanged') gestureSwipeDownTwoAction: string = 'none';
-  @StorageLink('gestureSwipeDownThreeAction') @Watch('onAppSettingChanged') gestureSwipeDownThreeAction: string = 'none';
+  @StorageLink('gestureSwipeLeftTwoAction') @Watch('onAppSettingChanged') gestureSwipeLeftTwoAction: string = GestureActionPresenter.defaultAction('swipe_left_two');
+  @StorageLink('gestureSwipeLeftThreeAction') @Watch('onAppSettingChanged') gestureSwipeLeftThreeAction: string = GestureActionPresenter.defaultAction('swipe_left_three');
+  @StorageLink('gestureSwipeRightTwoAction') @Watch('onAppSettingChanged') gestureSwipeRightTwoAction: string = GestureActionPresenter.defaultAction('swipe_right_two');
+  @StorageLink('gestureSwipeRightThreeAction') @Watch('onAppSettingChanged') gestureSwipeRightThreeAction: string = GestureActionPresenter.defaultAction('swipe_right_three');
+  @StorageLink('gestureSwipeUpTwoAction') @Watch('onAppSettingChanged') gestureSwipeUpTwoAction: string = GestureActionPresenter.defaultAction('swipe_up_two');
+  @StorageLink('gestureSwipeUpThreeAction') @Watch('onAppSettingChanged') gestureSwipeUpThreeAction: string = GestureActionPresenter.defaultAction('swipe_up_three');
+  @StorageLink('gestureSwipeDownTwoAction') @Watch('onAppSettingChanged') gestureSwipeDownTwoAction: string = GestureActionPresenter.defaultAction('swipe_down_two');
+  @StorageLink('gestureSwipeDownThreeAction') @Watch('onAppSettingChanged') gestureSwipeDownThreeAction: string = GestureActionPresenter.defaultAction('swipe_down_three');
   @StorageLink('appForegroundTick') @Watch('onAppForegroundTick') appForegroundTick: number = 0;
   @StorageLink('appBackgroundTick') @Watch('onAppBackgroundTick') appBackgroundTick: number = 0;
   @StorageLink('appConfigTick') @Watch('onAppConfigurationTick') appConfigTick: number = 0;
@@ -258,6 +261,7 @@ export struct AppRuntimeHost {
   @State configSummary: string = Localization.t('common_not_set');
   @State haVersion: string = initialStartupHaVersion();
   @State serverOptions: ServerOption[] = [];
+  @State showServerSwitcherDialog: boolean = false;
   @State selectedServerSettingsId: string = '';
   @State selectedServerSettingsName: string = '';
   @State selectedServerSettingsInfo: StoredServerInfo = StorageService.emptyServerInfo();
@@ -309,6 +313,8 @@ export struct AppRuntimeHost {
   @State dashboardLoadedUrl: string = '';
   @State dashboardCurrentUrl: string = initialStartupDashboardUrl();
   @State dashboardCurrentIsDashboardView: boolean = false;
+  private dashboardHasHistoryDialog: boolean = false;
+  private dashboardHasFrontendOverlay: boolean = false;
   @State dashboardClearHistoryPending: boolean = true;
   @State nativeSettingsReturnUrl: string = '';
   @State dashboardBackToHomePending: boolean = false;
@@ -703,6 +709,9 @@ export struct AppRuntimeHost {
   }
 
   canDashboardGoBack(): boolean {
+    if (this.dashboardHasHistoryDialog || this.dashboardHasFrontendOverlay) {
+      return true;
+    }
     if (this.dashboardCurrentIsDashboardView) {
       return false;
     }
@@ -714,6 +723,23 @@ export struct AppRuntimeHost {
   }
 
   dashboardGoBack(): void {
+    if (this.dashboardHasHistoryDialog) {
+      try {
+        if (this.webCtrl.accessBackward()) {
+          this.dashboardHasHistoryDialog = false;
+          this.dashboardHasFrontendOverlay = false;
+          this.webCtrl.backward();
+          return;
+        }
+      } catch (_) {
+      }
+    }
+    if (this.dashboardHasFrontendOverlay || this.dashboardHasHistoryDialog) {
+      this.dashboardHasHistoryDialog = false;
+      this.dashboardHasFrontendOverlay = false;
+      this.tryRunWebScript(DashboardRuntimeService.dismissFrontendOverlayScript());
+      return;
+    }
     try { this.webCtrl.backward(); } catch (_) {}
   }
 
@@ -1280,6 +1306,7 @@ export struct AppRuntimeHost {
   }
   openCompanionSettings(): void {
     this.runDeferredStartupTasksOnce();
+    this.showServerSwitcherDialog = false;
     this.settingsDetailTitle = '';
     this.settingsDetailSummary = '';
     this.settingsDetailBody = '';
@@ -1300,6 +1327,8 @@ export struct AppRuntimeHost {
   returnToDashboardFromSettings(): void {
     this.dashboardBackToHomePending = false;
     this.dashboardCurrentIsDashboardView = false;
+    this.dashboardHasHistoryDialog = false;
+    this.dashboardHasFrontendOverlay = false;
     this.nativeSettingsReturnUrl = '';
     this.secureConnectionFromSettings = false;
     this.showDeleteServerDialog = false;
@@ -1384,6 +1413,8 @@ export struct AppRuntimeHost {
     if (type === 'harmony_url_changed') {
       const url = ExternalBusService.stringPayload(payload, 'url', '');
       this.dashboardCurrentIsDashboardView = ExternalBusService.booleanPayload(payload, 'isDashboardView', false);
+      this.dashboardHasHistoryDialog = ExternalBusService.booleanPayload(payload, 'hasHistoryDialog', false);
+      this.dashboardHasFrontendOverlay = ExternalBusService.booleanPayload(payload, 'hasFrontendOverlay', false);
       this.rememberDashboardUrl(url);
       this.improvRuntimeService.handleDashboardUrlChanged(url);
       if (this.pendingEntityDetailDashboardNavigation) {
@@ -1559,6 +1590,10 @@ export struct AppRuntimeHost {
   }
 
   handleBackNavigation(): boolean {
+    if (this.showServerSwitcherDialog) {
+      this.closeServerSwitcher();
+      return true;
+    }
     if (this.assistOverlayVisible) {
       this.closeAssistConversation();
       return true;
@@ -1593,6 +1628,8 @@ export struct AppRuntimeHost {
     this.ensureMobileAppRegistration('dashboard_opened');
     this.dashboardBackToHomePending = false;
     this.dashboardCurrentIsDashboardView = false;
+    this.dashboardHasHistoryDialog = false;
+    this.dashboardHasFrontendOverlay = false;
     this.nativeSettingsReturnUrl = '';
     DashboardRuntimeService.openDashboard(this, AppRuntimeCallbackFactory.dashboard(this));
     this.beginDashboardLoading();
@@ -2728,6 +2765,7 @@ export struct AppRuntimeHost {
   }
 
   switchServer(serverId: string): void {
+    this.showServerSwitcherDialog = false;
     this.pendingImprovCommandIds.clear();
     this.pendingImprovNavigatePaths.clear();
     if (this.improvRuntimeService.isActive()) {
@@ -3011,6 +3049,165 @@ export struct AppRuntimeHost {
   }
 
   openAssistSettings(): void { this.step = 13; }
+
+  handleDashboardGesture(direction: string, fingers: number): void {
+    if (this.step !== AppRoute.DASHBOARD ||
+      this.appLocked ||
+      this.appUnlocking ||
+      this.assistOverlayVisible ||
+      this.nfcOverlayVisible ||
+      this.improvRuntimeService.isActive() ||
+      this.dashboardConnectionErrorVisible ||
+      this.dashboardInsecureBlocked ||
+      this.showServerSwitcherDialog) {
+      return;
+    }
+    const key = DashboardGestureService.resolveGestureKey(direction, fingers);
+    if (key.length === 0) {
+      return;
+    }
+    const action = GestureRuntimeService.value(this, key);
+    if (action === 'none') {
+      return;
+    }
+    if (action === 'show_sidebar') {
+      this.improvCommandId += 1;
+      this.tryRunWebScript(DashboardGestureService.buildShowSidebarScript(this.improvCommandId));
+      return;
+    }
+    if (action === 'quickbar_default' ||
+      action === 'quickbar_entities' ||
+      action === 'quickbar_devices' ||
+      action === 'quickbar_commands') {
+      const script = DashboardGestureService.buildQuickbarScript(action, this.isHomeAssistantAtLeast(2026, 2));
+      if (script.length > 0) {
+        this.tryRunWebScript(script);
+      }
+      return;
+    }
+    if (action === 'open_assist') {
+      this.openAssistConversation(JSON.stringify({ start_listening: true }));
+      return;
+    }
+    if (action === 'navigate_forward') {
+      try {
+        if (this.webCtrl.accessForward()) {
+          this.webCtrl.forward();
+        }
+      } catch (_) {
+      }
+      return;
+    }
+    if (action === 'navigate_dashboard') {
+      const targetUrl = UrlService.buildDashboardUrl(UrlService.normalizeBaseUrl(this.haBaseUrl));
+      if (targetUrl.length > 0) {
+        this.dashboardCurrentUrl = targetUrl;
+        this.tryLoadWebUrl(targetUrl);
+      }
+      return;
+    }
+    if (action === 'navigate_reload') {
+      DashboardRuntimeService.refresh(this.webCtrl);
+      return;
+    }
+    if (action === 'navigate_open_in_browser') {
+      const targetUrl = this.currentDashboardBrowserUrl();
+      if (targetUrl.length > 0) {
+        this.openExternalUrl(targetUrl);
+      }
+      return;
+    }
+    if (action === 'server_list') {
+      this.openServerSwitcherDialog();
+      return;
+    }
+    if (action === 'server_next') {
+      this.switchServerByOffset(1);
+      return;
+    }
+    if (action === 'server_previous') {
+      this.switchServerByOffset(-1);
+      return;
+    }
+    if (action === 'open_app_settings') {
+      this.openCompanionSettings();
+    }
+  }
+
+  private currentDashboardBrowserUrl(): string {
+    try {
+      const liveUrl = this.webCtrl.getUrl();
+      if (UrlService.isHttpLikeUrl(liveUrl)) {
+        return liveUrl;
+      }
+    } catch (_) {
+    }
+    if (UrlService.isHttpLikeUrl(this.dashboardCurrentUrl)) {
+      return this.dashboardCurrentUrl;
+    }
+    if (UrlService.isHttpLikeUrl(this.dashboardUrl)) {
+      return this.dashboardUrl;
+    }
+    return UrlService.normalizeBaseUrl(this.haBaseUrl);
+  }
+
+  private loadServerOptionsForGesture(
+    onLoaded: (options: ServerOption[], activeId: string) => void,
+    onFallback?: () => void
+  ): void {
+    const context = this.context();
+    ServerManager.listServers(context)
+      .then((servers: ManagedServer[]): Promise<void> => {
+        return ServerManager.getActiveServer(context)
+          .then((active: ManagedServer | undefined): void => {
+            const activeId = active ? active.id : '';
+            const options = this.serverOptionsFromServers(servers, activeId);
+            this.serverOptions = options;
+            onLoaded(options, activeId);
+          });
+      })
+      .catch((): void => {
+        if (onFallback) {
+          onFallback();
+        }
+      });
+  }
+
+  private openServerSwitcherDialog(): void {
+    this.loadServerOptionsForGesture(
+      (options: ServerOption[]): void => {
+        if (options.length > 0) {
+          this.showServerSwitcherDialog = true;
+        }
+      },
+      (): void => {
+        if (this.serverOptions.length > 0) {
+          this.showServerSwitcherDialog = true;
+        }
+      }
+    );
+  }
+
+  private switchServerByOffset(offset: number): void {
+    this.loadServerOptionsForGesture((options: ServerOption[], activeId: string): void => {
+      const nextId = DashboardGestureService.nextServerId(options, activeId, offset);
+      if (nextId.length > 0 && nextId !== activeId) {
+        this.switchServer(nextId);
+      }
+    });
+  }
+
+  selectServerFromSwitcher(serverId: string): void {
+    this.showServerSwitcherDialog = false;
+    const activeId = ServerManager.getActiveServerIdSync(this.context());
+    if (serverId.length > 0 && serverId !== activeId) {
+      this.switchServer(serverId);
+    }
+  }
+
+  closeServerSwitcher(): void {
+    this.showServerSwitcherDialog = false;
+  }
 
   openExternalUrl(url: string): void {
     const target = url.trim();

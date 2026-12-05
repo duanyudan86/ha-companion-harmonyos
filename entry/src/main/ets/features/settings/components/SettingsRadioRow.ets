@@ -10,7 +10,15 @@ export struct SettingsRadioRow {
   @Prop minHeight: number = SettingsUiConfig.rowMinHeight;
   @Prop summaryMaxLines: number = 3;
   @StorageLink('appResolvedDark') appResolvedDark: boolean = false;
+  @State private isTouched: boolean = false;
   onSelect: () => void = () => {};
+
+  private rowBackground(): string {
+    if (this.isTouched) {
+      return SettingsUiConfig.pressedBackground(this.appResolvedDark);
+    }
+    return SettingsUiConfig.transparentBackground;
+  }
 
   build() {
     Row({ space: 18 }) {
@@ -54,9 +62,17 @@ export struct SettingsRadioRow {
     }
     .width('100%')
     .constraintSize({ minHeight: this.minHeight })
+    .borderRadius(SettingsUiConfig.rowRadius)
     .padding(SettingsUiConfig.rowPadding())
     .alignItems(VerticalAlign.Center)
-    .backgroundColor(SettingsUiConfig.transparentBackground)
+    .backgroundColor(this.rowBackground())
+    .onTouch((event: TouchEvent) => {
+      if (event.type === TouchType.Down) {
+        this.isTouched = true;
+      } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
+        this.isTouched = false;
+      }
+    })
     .onClick(() => {
       this.onSelect();
     })
